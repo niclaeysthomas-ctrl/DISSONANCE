@@ -597,15 +597,28 @@ body.avec-lecteur { padding-bottom: 136px; }
 .jauge .j-g { left: 10px; }
 .jauge .j-d { right: 10px; }
 
-.cordes { display: flex; justify-content: center; gap: 6px; margin: 18px 0 6px; flex-wrap: wrap; }
+.cordes { display: flex; justify-content: center; gap: 5px; margin: 18px 0 6px; flex-wrap: wrap; }
 .corde {
-  display: flex; flex-direction: column; align-items: center; min-width: 52px;
-  padding: 8px 6px; border-radius: 9px; border: 1px solid var(--trait);
+  display: flex; flex-direction: column; align-items: center; min-width: 44px;
+  padding: 8px 5px; border-radius: 9px; border: 1px solid var(--trait);
   background: var(--fond-2); font-weight: 650; font-size: 15px;
 }
 .corde small { font-size: 9.5px; font-weight: 400; color: var(--doux); text-transform: uppercase; letter-spacing: .05em; }
 .corde.visee { border-color: var(--accent); color: var(--accent); }
 .corde.visee.juste { border-color: var(--juste); color: var(--juste); background: color-mix(in srgb, var(--juste) 12%, var(--fond-2)); }
+.corde em { font-size: 9px; white-space: nowrap; font-style: normal; color: var(--doux); font-weight: 400; margin-top: 2px; }
+.corde.visee em { color: inherit; }
+
+.tunings { display: flex; justify-content: center; gap: 8px; margin: 20px 0 2px; flex-wrap: wrap; }
+.tun {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 7px 14px; border-radius: 999px; border: 1px solid var(--trait);
+  background: var(--fond-2); color: var(--texte);
+  font: inherit; font-size: 14px; font-weight: 650; cursor: pointer;
+}
+.tun small { font-size: 9.5px; font-weight: 400; color: var(--doux); letter-spacing: .04em; }
+.tun.actif { border-color: var(--accent); color: var(--accent); background: var(--accent-doux); }
+.tun.actif small { color: inherit; opacity: .8; }
 
 /* ------------------------------------------------------------- mode scène */
 
