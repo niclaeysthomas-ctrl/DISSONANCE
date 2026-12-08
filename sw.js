@@ -43,6 +43,12 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate' || req.destination === 'document') {
     e.respondWith(
       fetch(req).then((r) => {
+        // Pendant un déploiement, GitHub Pages répond 404 pour tout le site.
+        // Servir cette page-là, c'est figer l'app sur « File not found » ; la
+        // mettre en cache, c'est l'y figer pour de bon. Dans les deux cas on
+        // préfère la coquille déjà en cache : l'app s'ouvre, le temps que le
+        // build finisse.
+        if (!r.ok) return caches.match('./index.html').then((h) => h || r);
         const copie = r.clone();
         caches.open(CACHE).then((c) => c.put('./index.html', copie));
         return r;
@@ -55,6 +61,10 @@ self.addEventListener('fetch', (e) => {
   if (req.url.includes('repertoire.json')) {
     e.respondWith(
       fetch(req).then((r) => {
+        // Même garde-fou : une page d'erreur enregistrée ici et le répertoire
+        // du groupe devient illisible, y compris hors ligne — c'est du JSON
+        // qu'on attend, pas du HTML.
+        if (!r.ok) return caches.match(req).then((h) => h || r);
         const copie = r.clone();
         caches.open(CACHE).then((c) => c.put(req, copie));
         return r;
