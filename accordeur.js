@@ -9,10 +9,14 @@
   var NOMS = ['Do', 'Do♯', 'Ré', 'Ré♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
 
   // Les accordages proposés. Chaque suite va de la 6e corde (la plus grave)
-  // à la 1re. Le drop D ne descend que la 6e, d'un ton entier : 40 → 38.
+  // à la 1re, en numéros MIDI. Le reste — noms des notes, fréquences, écarts
+  // au standard — se déduit de ces six nombres, donc en ajouter un autre
+  // tient sur une ligne.
   var ACCORDAGES = [
-    { id: 'standard', nom: 'Standard', notes: [40, 45, 50, 55, 59, 64] },
-    { id: 'dropd', nom: 'Drop D', notes: [38, 45, 50, 55, 59, 64] }
+    { id: 'standard', nom: 'Standard', notes: [40, 45, 50, 55, 59, 64] },  // Mi La Ré Sol Si Mi
+    { id: 'dropd', nom: 'Drop D', notes: [38, 45, 50, 55, 59, 64] },       // Ré La Ré Sol Si Mi
+    { id: 'dropc', nom: 'Drop C', notes: [36, 43, 48, 53, 57, 62] },       // Do Sol Do Fa La Ré
+    { id: 'dadgad', nom: 'DADGAD', notes: [38, 45, 50, 55, 57, 62] }       // Ré La Ré Sol La Ré
   ];
 
   function freqDe(midi) { return LA * Math.pow(2, (midi - 69) / 12); }
@@ -35,9 +39,13 @@
   var actuel = ACCORDAGES[0];
   var CORDES = actuel.cordes;
 
-  // 58 Hz : un demi-ton sous le do grave d'un drop C, donc une corde qu'on
-  // descend trop bas reste lue au lieu d'afficher « — » au pire moment.
-  var FMIN = 58, FMAX = 1100;
+  // 55 Hz au bornage, soit une lecture sûre jusque vers 58 Hz — le sommet de
+  // corrélation doit avoir un voisin de chaque côté, donc la toute dernière
+  // période de la fenêtre ne compte pas. 58 Hz, c'est un ton sous le Do grave
+  // d'un drop C : une corde qu'on descend trop bas reste lue au lieu
+  // d'afficher « — » au pire moment. Plus bas, 2048 échantillons ne
+  // contiennent plus assez de périodes pour que l'autocorrélation tienne.
+  var FMIN = 55, FMAX = 1100;
 
   /** Autocorrélation bornée aux fréquences d'une guitare : FMIN à FMAX. */
   function detecter(buf, sr) {
@@ -84,8 +92,10 @@
     return { freq: sr / periode, force: rms, nettete: meilleurVal };
   }
 
-  /** Fréquence → note, octave, écart au demi-ton, corde visée et écart à ELLE. */
-  function analyser(freq) {
+  /** Fréquence → note, octave, écart au demi-ton, corde visée et écart à ELLE.
+      fixee : indice d'une corde choisie à la main, qui court-circuite la
+      reconnaissance automatique. */
+  function analyser(freq, fixee) {
     var midi = 69 + 12 * Math.log2(freq / LA);
     var rond = Math.round(midi);
     var cents = Math.round((midi - rond) * 100);
@@ -94,7 +104,12 @@
       var d = Math.abs(rond - c.midi);
       if (d < ecartMin) { ecartMin = d; corde = i; }
     });
-    if (ecartMin > 3) corde = null;      // trop loin de toute corde : lecture chromatique
+    // Au-delà de deux demi-tons, deviner la corde visée revient à se tromper
+    // de corde : en drop C, un Mi grave encore à sa hauteur d'origine est plus
+    // près du Sol de la 5e que du Do qu'on vise. On s'abstient, et on laisse
+    // la pastille fixée à la main trancher.
+    if (ecartMin > 2) corde = null;
+    if (fixee !== null && fixee !== undefined) corde = fixee;
     return {
       nom: nomDe(rond),
       octave: Math.floor(rond / 12) - 1,
@@ -106,7 +121,6 @@
     };
   }
 
-  function libelle(c) { return c.nom + (c.grave ? ' grave' : c.aigu ? ' aiguë' : ''); }
 
   /* ------------------------------------------------------------- l'écran */
 
@@ -143,27 +157,78 @@
     moteur.analyse.getFloatTimeDomainData(moteur.tampon);
     var d = detecter(moteur.tampon, moteur.ctx.sampleRate);
     if (d.freq < 0) return null;
-    var a = analyser(d.freq);
+    var a = analyser(d.freq, fixee);
     a.freq = d.freq;
     return a;
   }
 
   // Sous 100 Hz la décimale se lit encore ; au-dessus elle n'apporte rien et
   // élargit la pastille, qui doit tenir à six de front sur un téléphone.
-  function hz(f) { return (f < 100 ? Math.round(f * 10) / 10 : Math.round(f)) + ' Hz'; }
+  function hz(f) {
+    return String(f < 100 ? Math.round(f * 10) / 10 : Math.round(f)).replace('.', ',') + ' Hz';
+  }
+
+  // La corde qu'on accorde, quand on l'a désignée du doigt. null = c'est la
+  // note entendue qui décide.
+  var fixee = null;
+
+  var RANGS = ['6e', '5e', '4e', '3e', '2e', '1re'];
 
   function rangCordes() {
     return CORDES.map(function (c, i) {
-      return '<span class="corde" data-c="' + i + '">' + c.nom +
+      return '<button type="button" class="corde' + (i === fixee ? ' fixee' : '') +
+        '" data-c="' + i + '">' + c.nom +
         '<small>' + (c.grave ? 'grave' : c.aigu ? 'aiguë' : '&nbsp;') + '</small>' +
-        '<em>' + hz(freqDe(c.midi)) + '</em></span>';
+        '<em>' + hz(freqDe(c.midi)) + '</em></button>';
     }).join('');
   }
 
+  /** « d'un ton », « de 2 tons »… à partir d'un écart en demi-tons. */
+  function tons(demi) {
+    var t = Math.abs(demi) / 2;
+    if (t === 0.5) return 'd’un demi-ton';
+    if (t === 1) return 'd’un ton';
+    return 'de ' + String(t).replace('.', ',') + (t < 2 ? ' ton' : ' tons');
+  }
+
+  function enumerer(mots) {
+    if (mots.length < 2) return mots[0] || '';
+    return mots.slice(0, -1).join(', ') + ' et ' + mots[mots.length - 1];
+  }
+
+  /** Ce qu'il y a à faire pour passer du standard à l'accordage choisi.
+      Déduit des six nombres, donc toujours d'accord avec eux. */
   function conseil() {
-    if (actuel.id !== 'dropd') return 'Les six cordes à vide, de la plus grave à la plus aiguë.';
-    return 'Seule la 6e corde bouge : descends le Mi grave d’un ton entier, jusqu’au Ré (' +
-      Math.round(freqDe(38) * 10) / 10 + ' Hz). Les cinq autres restent où elles sont.';
+    if (fixee !== null) {
+      return 'Tu accordes la ' + RANGS[fixee] + ' corde : ' + CORDES[fixee].nom + ', ' +
+        hz(freqDe(CORDES[fixee].midi)) + '. Touche-la encore pour revenir en automatique.';
+    }
+    var base = ACCORDAGES[0].notes, groupes = {}, bouge = 0;
+    actuel.notes.forEach(function (m, i) {
+      var d = m - base[i];
+      if (!d) return;
+      (groupes[d] = groupes[d] || []).push('la ' + RANGS[i]);
+      bouge++;
+    });
+    var ecarts = Object.keys(groupes);
+    if (!ecarts.length) {
+      return 'Les six cordes à vide, de la plus grave à la plus aiguë. ' +
+        'Touche une pastille pour n’accorder que cette corde-là.';
+    }
+    var bouts = ecarts.sort(function (a, b) { return a - b; }).map(function (d) {
+      var g = groupes[d], n = g.length;
+      // Énumérer cinq cordes sur six n'apprend rien : « les 5 autres » suffit.
+      var qui = (n >= 4 && ecarts.length > 1) ? 'les ' + n + ' autres' : enumerer(g);
+      var verbe = +d < 0 ? (n > 1 ? 'descendent' : 'descend') : (n > 1 ? 'montent' : 'monte');
+      return qui + ' ' + verbe + ' ' + tons(+d);
+    });
+    var phrase = (bouge === 6 ? 'Les six cordes bougent : ' :
+      bouge === 1 ? 'Une seule corde bouge : ' : bouge + ' cordes bougent : ') +
+      enumerer(bouts) + '.';
+    phrase += bouge === 6
+      ? ' Le manche se détend en route : refais un tour complet, les cordes se décalent entre elles.'
+      : (bouge === 5 ? ' La dernière ne bouge pas.' : ' Les ' + (6 - bouge) + ' autres ne bougent pas.');
+    return phrase;
   }
 
   /** L'accordage retenu la dernière fois, s'il est encore connu. */
@@ -197,14 +262,29 @@
       if (!b) return;
       actuel = parId(b.dataset.t);
       CORDES = actuel.cordes;
+      fixee = null;              // la corde fixée ne veut plus rien dire ailleurs
       var r = window.Carnet && Carnet.state && Carnet.state.reglages;
       if (r) { r.accordage = actuel.id; Carnet.save(); }
       document.querySelectorAll('#tunings .tun').forEach(function (x) {
         x.className = 'tun' + (x.dataset.t === actuel.id ? ' actif' : '');
       });
+      rafraichir();
+    };
+
+    // Toucher une corde, c'est dire « c'est celle-là que j'accorde » — seul
+    // moyen fiable quand la corde part de trop loin, en drop C par exemple.
+    document.getElementById('cordes').onclick = function (e) {
+      var el = e.target.closest('[data-c]');
+      if (!el) return;
+      var i = +el.dataset.c;
+      fixee = (fixee === i) ? null : i;
+      rafraichir();
+    };
+
+    function rafraichir() {
       document.getElementById('cordes').innerHTML = rangCordes();
       document.getElementById('acc-conseil').innerHTML = conseil();
-    };
+    }
 
     var bouton = document.getElementById('acc-go');
     bouton.onclick = function () {
@@ -243,22 +323,32 @@
       sous.textContent = 'Joue une corde, à vide.';
       aig.style.left = '50%';
       aig.className = 'j-aig';
-      document.querySelectorAll('.corde').forEach(function (c) { c.className = 'corde'; });
+      document.querySelectorAll('.corde').forEach(function (c, i) {
+        c.className = 'corde' + (i === fixee ? ' fixee' : '');
+      });
       return;
     }
 
-    // Sans corde visée (note frettée, harmonique), on retombe sur le demi-ton
-    // le plus proche. Sinon c'est l'écart à la corde qui fait foi.
-    var ecart = a.ecart === null ? a.cents : a.ecart;
-    var juste = Math.abs(ecart) <= 5;
+    // Hors de toute corde de l'accordage (note frettée, ou 6e encore au Mi
+    // alors qu'on vise un drop C) : on lit le demi-ton le plus proche, mais
+    // sans jamais afficher le vert — un Mi parfaitement juste reste une
+    // mauvaise nouvelle quand c'est un Do qu'on attend.
+    var hors = a.corde === null;
+    var ecart = hors ? a.cents : a.ecart;
+    var juste = !hors && Math.abs(ecart) <= 5;
     var mot;
-    if (juste) {
+    if (hors) {
+      mot = (Math.abs(a.cents) <= 5 ? 'pile sur le demi-ton'
+        : (a.cents < 0 ? 'trop bas de ' : 'trop haut de ') + Math.abs(a.cents) + ' cents') +
+        ' · aucune corde à vide ici';
+    } else if (juste) {
       mot = 'c’est juste';
     } else if (Math.abs(ecart) <= 55) {
       mot = (ecart < 0 ? 'trop bas de ' : 'trop haut de ') + Math.abs(ecart) + ' cents';
     } else {
       var dt = Math.round(Math.abs(ecart) / 50) / 2;
-      mot = (ecart > 0 ? 'descends' : 'monte') + ' vers le ' + libelle(CORDES[a.corde]) +
+      mot = (ecart > 0 ? 'descends' : 'monte') + ' vers le ' + CORDES[a.corde].nom +
+        ' (' + RANGS[a.corde] + ' corde)' +
         ' · ' + String(dt).replace('.', ',') + ' demi-ton' + (dt >= 2 ? 's' : '');
     }
     note.textContent = a.nom;
@@ -268,7 +358,8 @@
     aig.className = 'j-aig' + (juste ? ' juste' : '');
 
     document.querySelectorAll('.corde').forEach(function (c, i) {
-      c.className = 'corde' + (a.corde === i ? (juste ? ' visee juste' : ' visee') : '');
+      c.className = 'corde' + (i === fixee ? ' fixee' : '') +
+        (a.corde === i ? (juste ? ' visee juste' : ' visee') : '');
     });
   }
 

@@ -714,8 +714,9 @@
       '<li><b>Imprimer la setlist</b> : une page de garde avec l’ordre, les tonalités et le minutage, ' +
       'puis un morceau par page. Le classeur du concert.</li>' +
       '<li><b>Accordeur</b> : en haut de la bibliothèque, ou depuis le menu ⋯ d’une chanson. ' +
-      'Il écoute la corde et dit de combien tu es à côté, en accordage standard ou en ' +
-      'drop D. Rien n’est enregistré.</li>' +
+      'Il écoute la corde et dit de combien tu es à côté, en standard, drop D, ' +
+      'drop C ou DADGAD. Touche une pastille de corde pour n’accorder que ' +
+      'celle-là. Rien n’est enregistré.</li>' +
       '<li><b>Pistes</b> : sous les paroles, enregistre une idée au micro ou dépose un fichier. ' +
       'Voir <a href="#/aide/partager">Partager au groupe</a> pour ce qui circule et ce qui reste ici.</li>' +
       '</ul>' +

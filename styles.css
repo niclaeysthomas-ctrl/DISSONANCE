@@ -601,11 +601,16 @@ body.avec-lecteur { padding-bottom: 136px; }
 .corde {
   display: flex; flex-direction: column; align-items: center; min-width: 44px;
   padding: 8px 5px; border-radius: 9px; border: 1px solid var(--trait);
-  background: var(--fond-2); font-weight: 650; font-size: 15px;
+  background: var(--fond-2); color: var(--texte);
+  font: inherit; font-weight: 650; font-size: 15px; cursor: pointer;
 }
 .corde small { font-size: 9.5px; font-weight: 400; color: var(--doux); text-transform: uppercase; letter-spacing: .05em; }
 .corde.visee { border-color: var(--accent); color: var(--accent); }
 .corde.visee.juste { border-color: var(--juste); color: var(--juste); background: color-mix(in srgb, var(--juste) 12%, var(--fond-2)); }
+/* Corde désignée du doigt : elle reste marquée même quand on ne joue pas. */
+.corde.fixee { border-color: var(--texte); box-shadow: inset 0 0 0 1px var(--texte); }
+.corde.fixee.visee { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.corde.fixee.visee.juste { border-color: var(--juste); box-shadow: inset 0 0 0 1px var(--juste); }
 .corde em { font-size: 9px; white-space: nowrap; font-style: normal; color: var(--doux); font-weight: 400; margin-top: 2px; }
 .corde.visee em { color: inherit; }
 

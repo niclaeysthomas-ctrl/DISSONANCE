@@ -75,7 +75,8 @@ personne n'ait besoin de passer par GitHub.
 - **Version de référence** par chanson, déposée dans [`audio/`](audio/) :
   tout le groupe l'entend dans l'app, et peut la garder hors-ligne.
 - **Accordeur** intégré : il écoute la corde et dit de combien tu es à côté,
-  en accordage standard ou en drop D (la 6e corde descend à 73,4 Hz).
+  en standard, drop D, drop C ou DADGAD. Toucher une pastille de corde fixe
+  la cible, pour les accordages qui partent de loin.
 - **Mode scène** : paroles en grand, écran qui ne s'éteint pas.
 - **Impression** propre en A4 pour les pupitres.
 - **Hors-ligne** complet, et **export / import** en `.json` pour les sauvegardes.
