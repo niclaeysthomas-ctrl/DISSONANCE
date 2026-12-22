@@ -131,6 +131,9 @@
     // ORIGINE — le premier temps de la mesure 1 tombe rarement à 0:00.
     grille: { on: false, bpm: 100, temps: 4, origine: 0, aimant: true },
     metro: false, mode: 'choisir', poids: '',
+    // La prise : le micro, la latence mesurée, et le décompte.
+    flux: null, micSrc: null, micAnalyse: null, micTampon: null,
+    prise: null, enr: false, latence: 0, decompte: true,
     analyse: null, tampon: null,
     raf: 0, ro: null, W: 0, H: 0, Wm: 0, Hm: 0, Wr: 0, Hr: 0
   };
@@ -490,13 +493,13 @@
     }
   }
 
-  function lancer(depuis) {
+  function lancer(depuis, quand) {
     arreterLecture();
     if (S.ctx.state === 'suspended') S.ctx.resume();
     var z = bornes();
     var debut = depuis;
     if (z && (debut < z[0] || debut >= z[1] - 0.005)) debut = z[0];
-    S.t0ctx = S.ctx.currentTime + AVANCE;
+    S.t0ctx = quand || (S.ctx.currentTime + AVANCE);
     S.t0lig = debut;
     S.joue = true;
     if (S.boucle && z) {
@@ -540,6 +543,254 @@
     if (!b) return;
     b.textContent = S.joue ? '⏸' : '▶';
     b.setAttribute('aria-label', S.joue ? 'Pause' : 'Lecture');
+  }
+
+  /* ------------------------------------------------------------- la prise
+
+     Enregistrer par-dessus ce qui joue. Le vrai problème n'est pas de capter
+     le micro : c'est que ce qu'on entend sort déjà en retard, donc on joue en
+     retard, donc la prise tombe trop tard. On compense avec une latence —
+     mesurée si possible, et de toute façon rattrapable au ◀ ▶. */
+
+  function prisePossible() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia &&
+      typeof MediaRecorder !== 'undefined');
+  }
+
+  /** Le micro n'est jamais branché vers la sortie : ce serait du larsen. Il ne
+      va que dans une sonde, pour le niveau et pour la mesure de latence. */
+  function ouvrirMicro() {
+    if (S.flux) return Promise.resolve(S.flux);
+    return navigator.mediaDevices.getUserMedia({
+      // Pas de traitement de la voix : on enregistre de la musique.
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    }).then(function (flux) {
+      S.flux = flux;
+      S.micSrc = S.ctx.createMediaStreamSource(flux);
+      S.micAnalyse = S.ctx.createAnalyser();
+      S.micAnalyse.fftSize = 256;
+      S.micTampon = new Uint8Array(256);
+      S.micSrc.connect(S.micAnalyse);
+      return flux;
+    });
+  }
+
+  function fermerMicro() {
+    if (S.flux) S.flux.getTracks().forEach(function (t) { t.stop(); });
+    S.flux = null; S.micSrc = null; S.micAnalyse = null;
+  }
+
+  function creteMicro() {
+    if (!S.micAnalyse) return 0;
+    S.micAnalyse.getByteTimeDomainData(S.micTampon);
+    var c = 0;
+    for (var i = 0; i < S.micTampon.length; i++) {
+      var v = Math.abs((S.micTampon[i] - 128) / 128);
+      if (v > c) c = v;
+    }
+    return c;
+  }
+
+  function clic(quand, fort) {
+    var o = S.ctx.createOscillator(), g = S.ctx.createGain();
+    o.frequency.value = fort ? 1600 : 1000;
+    g.gain.setValueAtTime(0.0001, quand);
+    g.gain.exponentialRampToValueAtTime(fort ? 0.5 : 0.3, quand + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, quand + 0.06);
+    o.connect(g); g.connect(S.master);
+    o.start(quand); o.stop(quand + 0.08);
+    return o;
+  }
+
+  function nomDePrise() {
+    var n = S.voies.filter(function (v) { return /^Prise /.test(v.nom); }).length;
+    return 'Prise ' + (n + 1);
+  }
+
+  function demarrerPrise() {
+    if (S.enr) { arreterPrise(); return; }
+    if (!prisePossible()) { toast('Ce navigateur ne sait pas enregistrer le micro.'); return; }
+    ouvrirMicro().then(function () {
+      var mime = P.formatDispo();
+      var mr = new MediaRecorder(S.flux, mime ? { mimeType: mime } : undefined);
+      var morceaux = [];
+      mr.ondataavailable = function (e) { if (e.data && e.data.size) morceaux.push(e.data); };
+      mr.onstart = function () {
+        // L'échantillon 0 de la prise correspond à cet instant de l'horloge.
+        var tcRec = S.ctx.currentTime;
+        var nTemps = (S.grille.on && S.decompte) ? S.grille.temps : 0;
+        var pas = pasTemps();
+        for (var i = 0; i < nTemps; i++) clic(tcRec + 0.25 + i * pas, i === 0);
+        var preRoll = 0.25 + nTemps * pas;
+        S.prise = { mr: mr, tcRec: tcRec, preRoll: preRoll, depart: S.tete, nTemps: nTemps };
+        lancer(S.tete, tcRec + preRoll);
+      };
+      mr.onstop = function () { finirPrise(morceaux, mr.mimeType || mime); };
+      mr.start(500);
+      S.enr = true;
+      majPrise();
+    }).catch(function () {
+      toast('Micro refusé ou indisponible.');
+    });
+  }
+
+  function arreterPrise() {
+    if (!S.enr || !S.prise) return;
+    try { S.prise.mr.stop(); } catch (e) {}
+    arreterLecture();
+    S.enr = false;
+    majPrise();
+  }
+
+  function finirPrise(morceaux, mime) {
+    var p = S.prise;
+    S.prise = null;
+    if (!p || !morceaux.length) { toast('Prise vide.'); return; }
+    var blob = new Blob(morceaux, { type: mime || 'audio/webm' });
+    // La prise commence (depart − preRoll) sur la ligne de temps, et tout ce
+    // qu'on a joué y est arrivé en retard de la latence : on la remonte.
+    var offset = p.depart - p.preRoll - S.latence;
+    var rogne = offset < 0 ? -offset : 0;
+    var nom = nomDePrise();
+    toast('Prise terminée, décodage…');
+    P.dureeDe(blob).then(function (d) {
+      return P.ajouter({
+        id: K.uid(), chansonId: S.chanson.id, nom: nom, etiquette: 'maquette',
+        mime: blob.type || mime || 'audio/webm', taille: blob.size,
+        duree: d, date: Date.now(), blob: blob, reperes: []
+      });
+    }).then(function (piste) {
+      return chargerVoie(piste);
+    }).then(function (v) {
+      v.nom = nom;
+      v.offset = Math.max(0, offset);
+      // Si la prise devait commencer avant zéro, on en coupe le début plutôt
+      // que de mentir sur son calage.
+      if (rogne > 0.001) {
+        v.montage = [{ d: Math.min(rogne, v.source.duration), f: v.source.duration, fin: false, fout: false }];
+        v.enregistre = false;
+      }
+      S.actif = S.voies.indexOf(v);
+      recadrer(true);
+      toast(nom + ' — ' + P.mmss(v.source.duration) + ', ' + P.poids(blob.size) +
+        (S.latence ? ' · recalée de ' + Math.round(S.latence * 1000) + ' ms' : '') +
+        '. Ajuste au ◀ ▶ si besoin.');
+    }).catch(function () {
+      toast('La prise n’a pas pu être relue sur ce navigateur.');
+    });
+  }
+
+  /** Mesure du trajet complet. On enregistre VRAIMENT, par le même chemin
+      qu'une prise, pendant que quatre clics sortent à des instants connus :
+      l'écart entre l'instant d'émission et l'endroit où le clic se retrouve
+      dans l'enregistrement, c'est exactement ce qu'il faut rattraper.
+
+      Sonder le micro en boucle de minuterie serait plus simple, mais les
+      minuteurs sont bridés dès que la page passe en arrière-plan — et surtout
+      ça ne mesurerait pas le décalage propre de l'enregistreur. */
+  function mesurerLatence() {
+    if (!prisePossible()) { toast('Pas de micro sur ce navigateur.'); return; }
+    var N = 4, T0 = 0.5, PAS = 0.6;
+    ouvrirMicro().then(function () {
+      majPrise();
+      var mime = P.formatDispo();
+      var mr = new MediaRecorder(S.flux, mime ? { mimeType: mime } : undefined);
+      var morceaux = [];
+      var tcRec = 0;
+      mr.ondataavailable = function (e) { if (e.data && e.data.size) morceaux.push(e.data); };
+      mr.onstart = function () {
+        tcRec = S.ctx.currentTime;
+        for (var k = 0; k < N; k++) clic(tcRec + T0 + k * PAS, true);
+        setTimeout(function () { try { mr.stop(); } catch (e) {} }, (T0 + N * PAS + 0.5) * 1000);
+      };
+      mr.onstop = function () {
+        var blob = new Blob(morceaux, { type: mr.mimeType || mime || 'audio/webm' });
+        blob.arrayBuffer()
+          .then(function (ab) { return decoder(S.ctx, ab); })
+          .then(function (buf) { conclure(buf); })
+          .catch(function () { toast('Enregistrement de mesure illisible sur ce navigateur.'); });
+      };
+      toast('Mesure en cours — laisse le silence pendant trois secondes.');
+      mr.start();
+
+      function conclure(buf) {
+        var sr = buf.sampleRate, d = buf.getChannelData(0);
+        var ecarts = [];
+        for (var k = 0; k < N; k++) {
+          // On cherche le clic dans sa fenêtre : de son instant théorique
+          // jusqu'à 400 ms plus tard.
+          var a = Math.max(0, Math.round((T0 + k * PAS - 0.02) * sr));
+          var b = Math.min(buf.length, Math.round((T0 + k * PAS + 0.4) * sr));
+          var crete = 0, iCrete = -1;
+          for (var i = a; i < b; i++) {
+            var v = Math.abs(d[i]);
+            if (v > crete) { crete = v; iCrete = i; }
+          }
+          if (crete < 0.05 || iCrete < 0) continue;
+          // L'attaque, pas le sommet : on remonte au premier échantillon qui
+          // dépasse le tiers de la crête.
+          var seuil = crete / 3, iDebut = iCrete;
+          while (iDebut > a && Math.abs(d[iDebut - 1]) > seuil) iDebut--;
+          ecarts.push(iDebut / sr - (T0 + k * PAS));
+        }
+        if (ecarts.length < 2) {
+          toast('Clic non entendu. Monte le volume, ou saisis la latence à la main.');
+          return;
+        }
+        ecarts.sort(function (x, y) { return x - y; });
+        var med = ecarts[Math.floor(ecarts.length / 2)];
+        S.latence = Math.max(0, Math.min(0.5, med));
+        majPrise();
+        toast('Latence mesurée : ' + Math.round(S.latence * 1000) + ' ms, sur ' +
+          ecarts.length + ' clics (écart ' +
+          Math.round((ecarts[ecarts.length - 1] - ecarts[0]) * 1000) + ' ms).');
+      }
+    }).catch(function () { toast('Micro refusé ou indisponible.'); });
+  }
+
+  function reglagesPrise() {
+    var f = document.createElement('div');
+    f.className = 'feuille';
+    f.innerHTML = '<div class="voile"></div><div class="menu fiche" style="text-align:left">' +
+      '<p class="mt">Réglages de prise</p>' +
+      '<p class="enr-txt"><b>Au casque.</b> Sans casque, le micro réenregistre ce qui ' +
+      'joue : tu te retrouves avec l’instru deux fois, un peu décalée.</p>' +
+      '<label class="champ"><span>Latence à rattraper (ms)</span>' +
+      '<input type="number" id="pr-lat" min="0" max="500" step="1" value="' +
+      Math.round(S.latence * 1000) + '"></label>' +
+      '<p class="enr-txt">Ce que tu entends sort déjà en retard, donc tu joues en retard. ' +
+      'La prise est remontée d’autant. <b>Mesurer</b> envoie quatre clics et guette leur ' +
+      'retour au micro — à faire au haut-parleur, dans le silence.</p>' +
+      '<button class="b" data-p="mesurer">Mesurer la latence</button>' +
+      '<label class="coche-l"><input type="checkbox" id="pr-dec"' + (S.decompte ? ' checked' : '') +
+      '> Décompte d’une mesure avant la prise</label>' +
+      '<button class="annuler" data-p="">Fermer</button></div>';
+    document.body.appendChild(f);
+    var fermerF = function () { f.remove(); };
+    f.querySelector('.voile').onclick = fermerF;
+    f.querySelector('#pr-lat').oninput = function () {
+      var n = parseInt(this.value, 10);
+      if (n >= 0 && n <= 500) { S.latence = n / 1000; majPrise(); }
+    };
+    f.querySelector('#pr-dec').onchange = function () { S.decompte = this.checked; };
+    f.querySelectorAll('[data-p]').forEach(function (b) {
+      b.onclick = function () {
+        if (b.dataset.p === 'mesurer') { fermerF(); mesurerLatence(); }
+        else fermerF();
+      };
+    });
+  }
+
+  function majPrise() {
+    var b = document.getElementById('st-enr');
+    if (b) {
+      b.classList.toggle('actif', S.enr);
+      b.title = S.enr ? 'Arrêter la prise' : 'Enregistrer une prise';
+    }
+    var m = document.getElementById('st-mic');
+    if (m) m.hidden = !S.enr && !S.flux;
+    var el = document.getElementById('studio');
+    if (el) el.classList.toggle('enr', S.enr);
   }
 
   /* ------------------------------------------------------------- ouverture */
@@ -678,6 +929,8 @@
         !confirm(enAttente.length > 1
           ? enAttente.length + ' montages ne sont pas enregistrés. Fermer quand même ?'
           : 'Le montage de « ' + enAttente[0].nom + ' » n’est pas enregistré. Fermer quand même ?')) return;
+    if (S.enr) { try { S.prise.mr.stop(); } catch (e) {} S.enr = false; S.prise = null; }
+    fermerMicro();
     arreterLecture();
     cancelAnimationFrame(S.raf);
     if (S.ro) { try { S.ro.disconnect(); } catch (e) {} S.ro = null; }
@@ -728,12 +981,15 @@
       '<p class="st-montage" id="st-montage" hidden></p>' +
       '<div class="st-barre">' +
       '<button class="st-pp" id="st-pp" aria-label="Lecture">▶</button>' +
+      '<button class="b st-enr" id="st-enr" title="Enregistrer une prise">⏺</button>' +
+      '<button class="b" id="st-enrset" title="Réglages de prise">⚙</button>' +
       '<button class="b" id="st-boucle" title="Boucler la sélection">🔁</button>' +
       '<button class="b" id="st-zm" title="Dézoomer">−</button>' +
       '<button class="b" id="st-zp" title="Zoomer">+</button>' +
       '<button class="b" id="st-tout" title="Voir toute la ligne de temps">tout</button>' +
       '<button class="b" id="st-mode" title="Déplacer les voies au lieu de choisir un passage">⇄</button>' +
       '<div class="grow"></div>' +
+      '<div class="st-vu mic" id="st-mic" title="Niveau du micro" hidden><i></i></div>' +
       '<div class="st-vu" id="st-vu" title="Niveau de sortie"><i></i></div>' +
       '<button class="b" id="st-rep" title="Poser un repère">⚑</button>' +
       '</div>' +
@@ -758,6 +1014,8 @@
       'de la voie. Les originales restent dans la liste.<br>' +
       'Les deux sortent le son <b>au volume d’origine</b> : les curseurs de la console servent à ' +
       's’écouter, pas à graver un niveau. C’est le mixage, à venir, qui les prendra en compte.<br>' +
+      '<b>⏺</b> enregistre une prise par-dessus ce qui joue — au casque, sinon le micro ' +
+      'reprend l’instru. ⚙ règle la latence à rattraper et le décompte.<br>' +
       '<b>⊞ Grille</b> pose les mesures au tempo de la chanson. <b>Caler la mesure 1</b> met le ' +
       'premier temps sous la tête de lecture — à faire en premier, une grille mal calée est pire ' +
       'que pas de grille. 🧲 aimante les gestes sur le temps, <b>♩ clic</b> donne le métronome ' +
@@ -779,6 +1037,8 @@
       S.vue = { debut: 0, duree: dureeTotale() };
       dessinerTout();
     };
+    document.getElementById('st-enr').onclick = demarrerPrise;
+    document.getElementById('st-enrset').onclick = reglagesPrise;
     document.getElementById('st-rep').onclick = poserRepere;
     document.getElementById('st-extr').onclick = extraire;
     document.getElementById('st-mode').onclick = function () {
@@ -1360,6 +1620,13 @@
         barre.classList.toggle('sature', v.sature);
       }
     });
+    var mic = document.getElementById('st-mic');
+    if (mic && !mic.hidden && S.micAnalyse) {
+      var cm = creteMicro();
+      S.niveauMic = Math.max(cm, (S.niveauMic || 0) * 0.82);
+      mic.firstChild.style.width = Math.round(S.niveauMic * 100) + '%';
+      mic.classList.toggle('sature', cm >= 0.99);
+    }
     var vu = document.getElementById('st-vu');
     if (vu && S.analyse) {
       var m = lireNiveau(S.analyse, S.tampon);

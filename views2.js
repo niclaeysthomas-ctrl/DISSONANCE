@@ -735,6 +735,10 @@
       'le passage, <i>Garder</i> pour ne garder que lui, les <i>fondus</i> pour entrer ou ' +
       'sortir du silence — et ↶ pour tout défaire. <i>Extraire</i> sort le passage choisi, ' +
       '<i>Enregistrer</i> sort le montage entier. L’originale n’est jamais touchée.</li>' +
+      '<li><b>Enregistrer par-dessus</b> : dans le studio, <i>⏺</i> lance une prise pendant ' +
+      'que les voies jouent, avec un décompte d’une mesure. <b>Mets un casque</b> — sinon le ' +
+      'micro reprend l’instru et tu l’auras deux fois. ⚙ règle la latence à rattraper, et ' +
+      '<i>Mesurer la latence</i> la trouve toute seule.</li>' +
       '<li><b>La grille</b> : dans le studio, <i>⊞ Grille</i> trace les mesures au tempo de la ' +
       'chanson. Commence par <i>Caler la mesure 1</i> — elle pose le premier temps sous la tête ' +
       'de lecture, parce qu’un morceau ne démarre jamais pile à 0:00. Ensuite 🧲 aimante tes ' +

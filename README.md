@@ -81,6 +81,8 @@ personne n'ait besoin de passer par GitHub.
   l'original.
 - **Grille des mesures** au tempo de la chanson, avec aimantation et métronome :
   on choisit « 2 mesures », pas « 5,1 s ».
+- **Overdub** : enregistrer au micro par-dessus les voies qui jouent, décompte
+  d'une mesure, et la latence rattrapée (mesurable en quatre clics).
 - **Lien de l'instru** sur la chanson, et glisser-déposer du fichier audio
   directement sur le panneau des pistes.
 - **Accordeur** intégré : il écoute la corde et dit de combien tu es à côté,
@@ -138,6 +140,17 @@ une voix juste sur une instru.
 
 La voie qu'on touche devient la voie **active** : c'est elle que tout le reste
 travaille.
+
+**Enregistrer par-dessus.** `⏺` lance une prise pendant que les voies jouent —
+avec la grille, un décompte d'une mesure la précède. **Mets un casque** : sinon
+le micro réenregistre l'instru, et tu te retrouves avec elle deux fois, un peu
+décalée.
+
+Ce que tu entends sort déjà en retard, donc tu joues en retard : `⚙` règle la
+latence à rattraper, et *Mesurer la latence* la trouve toute seule en envoyant
+quatre clics et en regardant où ils reviennent dans l'enregistrement. La prise
+devient une piste de la chanson et une voie calée au bon endroit ; `◀ ▶`
+rattrapent le reste au centième de seconde.
 
 **La grille, d'abord.** `⊞ Grille` trace les temps et les mesures au tempo de la
 chanson (corrigeable sur place). **Commence par *Caler la mesure 1*** : elle pose

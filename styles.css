@@ -823,6 +823,11 @@ body.scene .ch { font-size: .76em; }
   transition: width .06s linear;
 }
 .st-vu.sature > i, .voie-vu.sature > i { background: var(--rouge); }
+.st-vu.mic > i { background: var(--accent); }
+.st-barre .b.st-enr { color: var(--rouge); font-size: 15px; }
+.st-barre .b.st-enr.actif { background: var(--rouge); border-color: var(--rouge); color: #fff; }
+.studio.enr .voie-scene { outline: 1px solid var(--rouge); outline-offset: 2px; border-radius: 7px; }
+.coche-l { display: flex; align-items: center; gap: 8px; font-size: 13.5px; margin: 10px 2px; }
 .studio.calage .voie-calque { cursor: grab; }
 .studio.calage .voie-calque:active { cursor: grabbing; }
 

@@ -203,11 +203,44 @@ Effet de bord heureux : la **boucle A/B** est devenue exacte. Les itérations
 sont posées à l'avance sur l'horloge audio — mesuré sur une grille de 2,000 s,
 sans dérive ni trou — au lieu d'être relancées par un minuteur.
 
-### 6.4b — L'overdub
+### ✅ 6.4b — L'overdub
 
-Enregistrer au micro par-dessus les voies qui jouent, et **compenser la latence**
-du casque : ce qu'on entend est déjà en retard quand on le joue, donc la prise
-tombe trop tard si on ne la recale pas.
+*En ligne.* **⏺** enregistre une prise pendant que les voies jouent. Avec la
+grille, un **décompte d'une mesure** précède la prise ; la lecture démarre pile
+à la fin du décompte, posée sur l'horloge audio.
+
+Le vrai problème n'est pas de capter le micro, c'est le **retard**. Ce qu'on
+entend sort déjà en retard, donc on joue en retard, donc la prise tombe trop
+tard. Le studio la remonte de la latence réglée.
+
+**La mesure.** ⚙ → *Mesurer la latence* enregistre vraiment, **par le même
+chemin qu'une prise**, pendant que quatre clics sortent à des instants connus :
+l'écart entre l'instant d'émission et l'endroit où le clic se retrouve dans
+l'enregistrement est exactement ce qu'il faut rattraper. C'était la bonne forme
+plutôt que de sonder le micro à la minuterie — les minuteurs sont bridés dès que
+la page passe en arrière-plan, et surtout ça ne mesurerait pas le décalage
+propre de l'enregistreur, qui compte autant que l'air entre le haut-parleur et
+le micro.
+
+En boucle fermée (sortie renvoyée directement dans l'entrée), la mesure donne
+**70 ms, sur 4 clics, avec 0 ms d'écart entre eux** : c'est le temps de
+l'encodeur seul. Sur un appareil réel s'y ajoutent la sortie, l'air et l'entrée.
+
+**Vérification de bout en bout :** un transitoire situé à 3,889 s de l'instru,
+réenregistré puis reposé par le studio, retombe à 3,890 s. **1 ms d'écart.**
+
+- La prise devient une **vraie piste** de la chanson, en format compressé
+  (~0,8 Mo la minute, pas 10), et une voie calée au bon endroit.
+- Si la prise devait commencer avant zéro, son début est **rogné** plutôt que
+  de mentir sur son calage.
+- Le niveau d'entrée est affiché pendant la prise, et ◀ ▶ rattrapent au
+  centième de seconde ce que la mesure n'a pas pris.
+
+**Au casque.** Sans casque, le micro réenregistre ce qui joue : on se retrouve
+avec l'instru deux fois, un peu décalée. C'est dit dans les réglages.
+
+**Pas encore fait :** enregistrer plusieurs prises sur la même boucle et choisir
+la meilleure (le *comping*), et s'entendre soi-même pendant la prise.
 
 ### ✅ 6.5 — La grille, les mètres et le confort
 
