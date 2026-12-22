@@ -106,6 +106,78 @@ Premier lot en ligne :
 
 ---
 
+## 🎛 Étape 6 — Le studio
+
+Travailler l'audio dans l'app, sans logiciel à côté. Chaque lot est utilisable
+le jour où il sort ; rien n'oblige à refaire le précédent.
+
+### ✅ 6.1 — L'instru entre dans la chanson
+
+*En ligne.* L'app ne télécharge pas et ne téléchargera pas une vidéo : une page
+servie par GitHub Pages n'a pas accès au flux audio de YouTube (pas d'URL
+publique, pas d'en-têtes CORS), et ce serait contraire aux conditions du site.
+Donc on sépare les deux gestes :
+
+- **Lien de l'instru** sur la chanson : un bouton `♫ instru` dans la barre et
+  une ligne dans le panneau des pistes. Le lien ouvre la page, rien de plus.
+- **Le fichier**, lui, se dépose : glisser-déposer sur le panneau des pistes,
+  ou le bouton « Importer un fichier ». C'est là que commence le travail.
+- Étiquette **instru** à côté de *idée · maquette · répète · live · référence*.
+- **Boucle** sur le lecteur du bas, pour jouer par-dessus sans relancer.
+
+### ✅ 6.2 — La forme d'onde et la sélection
+
+*En ligne.* La brique qui débloque tout le reste : sans sélection, pas de coupe
+et pas de montage. Écrit à la main en canvas, sans bibliothèque, pour que le
+hors-ligne reste entier.
+
+- **Onde dessinée** depuis un résumé min/max précalculé (une valeur par tranche
+  de 256 échantillons) : 4 minutes s'affichent sans relire 10 millions de
+  valeurs à chaque image. Zoomé serré, on relit les vrais échantillons.
+- **Sélection** au doigt ou à la souris, **zoom** à deux doigts ou ctrl+molette,
+  **aperçu** en haut avec la fenêtre visible, qu'on déplace.
+- **Lecture de la sélection**, en **boucle A/B** si on veut.
+- **Repères** posés à la tête de lecture, nommés d'après les parties (`## Refrain`).
+- **Extraire** un passage : ça crée une **nouvelle piste** à côté. Le fichier
+  d'origine n'est jamais modifié — c'est ce qui rend l'erreur sans gravité.
+
+**Ce qu'il faut savoir :** un extrait est écrit en WAV, soit environ
+**10 Mo par minute** (contre 1 Mo pour une prise au micro). Toutes les apps du
+même domaine partagent un seul quota d'environ 1 Go : extraire, oui, mais en
+gardant un œil sur le poids total affiché dans les réglages.
+
+### 6.3 — Les coupes, non destructives
+
+Supprimer un passage, ne garder que la sélection, fondu d'entrée et de sortie,
+annuler/refaire. Le principe : on ne touche pas au fichier, on tient une liste
+de **clips** (début, fin, gain). C'est ce qui rend l'annulation gratuite.
+
+### 6.4 — Le multipiste
+
+Plusieurs pistes empilées et alignées, décalage dans le temps, volume, panoramique,
+muet et solo. Et **l'enregistrement par-dessus l'instru**, avec la compensation
+de la latence du casque.
+
+### 6.5 — Le mixage et l'export
+
+`OfflineAudioContext` rend toutes les pistes en un seul fichier, plus vite que le
+temps réel. Export WAV (déjà écrit pour l'extraction), puis MP3 si on accepte
+d'embarquer un encodeur. Et la sauvegarde du projet en `.zip`.
+
+### 6.6 — Le confort
+
+Normalisation, gain, fondu enchaîné, clic calé sur le bpm de la chanson,
+repères importés des `## Couplet` d'un coup.
+
+### Ce qu'on ne fera pas
+
+**Séparer la voix de l'instru** (le Splitter de BandLab, le Stem Splitter de
+Soundtrap) tourne sur un réseau de neurones, côté serveur. Pareil pour le
+mastering automatique et les plugins. Une PWA hors-ligne ne fait pas ça : si
+c'est nécessaire un jour, ce sera un service extérieur, pas le carnet.
+
+---
+
 ## ✅ Hors étapes — ce qui lève les freins du quotidien
 
 - ✅ **Coller une feuille d'accords** écrite à l'ancienne : les accords sur une

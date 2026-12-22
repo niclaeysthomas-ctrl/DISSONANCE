@@ -225,6 +225,10 @@
       '<button class="b" data-act="aa+" title="Agrandir le texte">A+</button></div>' +
       '<button class="b" data-act="scroll" title="Défilement automatique">▶ défiler</button>' +
       (s.bpm ? '<button class="b" data-act="metro" title="Métronome">♩ ' + s.bpm + '</button>' : '') +
+      (K.lienSur(s.instru)
+        ? '<a class="b" href="' + esc(K.lienSur(s.instru)) + '" target="_blank" rel="noopener noreferrer" ' +
+          'title="Ouvrir l’instru sur ' + esc(K.hoteCourt(K.lienSur(s.instru))) + '">♫ instru</a>'
+        : '') +
       '<div class="grow"></div>' +
       (K.estGroupe(s)
         ? '<button class="b" data-act="copier-local" title="Copier dans mes chansons">Copier</button>'
@@ -245,7 +249,7 @@
     }
 
     h += '<article class="chanson" id="corps">' + K.rendu(s, steps) + '</article>';
-    h += window.PistesUI ? PistesUI.panneau() : '';
+    h += window.PistesUI ? PistesUI.panneau(s) : '';
 
     if (ctxSet && ctxSet.i >= 0) {
       var l2 = ctxSet.liste, i = ctxSet.i;

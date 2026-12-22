@@ -74,6 +74,11 @@ personne n'ait besoin de passer par GitHub.
   dans la prise, lecture ralentie **sans changer la hauteur**.
 - **Version de référence** par chanson, déposée dans [`audio/`](audio/) :
   tout le groupe l'entend dans l'app, et peut la garder hors-ligne.
+- **Studio** : la forme d'onde d'une piste, le zoom, la sélection d'un passage,
+  la lecture en boucle A/B, et l'extraction du passage en nouvelle piste — sans
+  jamais abîmer l'original.
+- **Lien de l'instru** sur la chanson, et glisser-déposer du fichier audio
+  directement sur le panneau des pistes.
 - **Accordeur** intégré : il écoute la corde et dit de combien tu es à côté,
   en standard, drop D, drop C ou DADGAD. Toucher une pastille de corde fixe
   la cible, pour les accordages qui partent de loin.
@@ -118,6 +123,21 @@ Au même endroit, en pire : dans le navigateur (IndexedDB), et **pas dans
 l'export `.json`** — ce sont des fichiers, pas du texte. Pour garder une prise,
 il faut l'exporter une par une (menu ⋯ de la piste). Compter ~1 Mo la minute.
 
+## Travailler une instru
+
+Le studio s'ouvre depuis le menu **⋯** d'une piste, ou depuis le bouton 🎛 du
+lecteur. On y voit l'onde, on glisse pour choisir un passage, on l'écoute en
+boucle, et **Extraire** en fait une nouvelle piste. L'originale ne bouge pas.
+
+Pour l'instru elle-même : colle son lien dans l'éditeur de la chanson (champ
+*Lien de l'instru*) — le bouton `♫ instru` l'ouvrira — et **dépose le fichier
+audio** sur le panneau des pistes quand tu l'as. L'app ne télécharge rien
+depuis YouTube : une page servie par GitHub Pages n'a pas accès au flux audio
+d'une vidéo, et ce n'est pas ce que le site autorise.
+
+**Le poids :** un extrait est écrit en WAV, ~10 Mo la minute. Les réglages
+affichent le total gardé sur l'appareil ; vide ce qui ne sert plus.
+
 ## Où sont mes chansons ?
 
 Dans le navigateur de ton téléphone (`localStorage`), pas sur un serveur. Donc :
@@ -150,6 +170,7 @@ réparable dans cinq ans.
 | `views2.js` | Éditeur, setlists, réglages, aide, import |
 | `audio.js` | Pistes : stockage IndexedDB, enregistrement micro, formats |
 | `views3.js` | Panneau des pistes, enregistreur, lecteur, fiche d'accord |
+| `studio.js` | Le studio : décodage, forme d'onde, sélection, boucle, export WAV |
 | `accordeur.js` | Détection de hauteur et écran de l'accordeur |
 | `conversion.js` | Lecture des feuilles d'accords à l'ancienne, tonalité devinée |
 | `boot.js` | Démarrage, répertoire du groupe, service worker |

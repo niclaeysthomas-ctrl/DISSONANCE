@@ -692,7 +692,7 @@ body.scene .ch { font-size: .76em; }
 
 @media print {
   #topbar, .barre, .vitesse, .setnav, #toast, .feuille, .onglets, .rechbar, .tags-filtre,
-  .pistes, #lecteur, #scene-barre { display: none !important; }
+  .pistes, #lecteur, #scene-barre, .studio { display: none !important; }
   body.avec-lecteur { padding-bottom: 0; }
   body { background: #fff; color: #000; font-size: 11pt; }
   main { max-width: none; padding: 0; }
@@ -722,3 +722,63 @@ body.scene .ch { font-size: .76em; }
   #impression .notes-impr p { font-size: 10.5pt; margin: 0; }
   #impression .chanson { font-size: 11.5pt; }
 }
+
+/* ------------------------------------------------------------- l'instru et le dépôt */
+
+.instru-l { font-size: 13.5px; margin: 0 0 12px; }
+.instru-l a { color: var(--froid); }
+.instru-l .m { color: var(--doux); }
+.pistes.depot {
+  outline: 2px dashed var(--accent); outline-offset: 6px; border-radius: var(--rayon);
+}
+
+/* ------------------------------------------------------------- le studio */
+
+.studio {
+  position: fixed; inset: 0; z-index: 70; background: var(--fond);
+  display: flex; flex-direction: column; padding: 10px 14px 16px;
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.st-h { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.st-h .b {
+  cursor: pointer; border: 1px solid var(--trait); background: var(--fond-2);
+  border-radius: 8px; padding: 7px 13px; font-size: 15px; color: inherit;
+}
+.st-nom { min-width: 0; display: flex; flex-direction: column; }
+.st-nom b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-nom span { font-size: 12px; color: var(--doux); }
+.st-etat { color: var(--doux); font-size: 14px; padding: 24px 2px; }
+
+.st-mini {
+  display: block; width: 100%; height: 38px; border: 1px solid var(--trait);
+  border-radius: 6px; background: var(--fond-3); cursor: pointer; touch-action: none;
+}
+.st-scene { position: relative; margin-top: 8px; }
+.st-onde, .st-calque {
+  display: block; width: 100%; height: clamp(150px, 34vh, 280px);
+  border: 1px solid var(--trait); border-radius: 8px; background: var(--fond-2);
+}
+.st-calque {
+  position: absolute; inset: 0; background: none; border-color: transparent;
+  touch-action: none; cursor: text;
+}
+.st-temps {
+  display: flex; align-items: center; gap: 10px; margin-top: 7px;
+  font-size: 12px; color: var(--doux); font-variant-numeric: tabular-nums;
+}
+.st-temps #st-sel { flex: 1; text-align: center; color: var(--froid); }
+.st-barre { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.st-barre .b {
+  cursor: pointer; border: 1px solid var(--trait); background: var(--fond-2);
+  border-radius: 8px; padding: 9px 13px; font-size: 14px; color: inherit;
+}
+.st-barre .b:hover { border-color: var(--doux); }
+.st-barre .b.actif { background: var(--froid); border-color: var(--froid); color: #fff; }
+.st-barre .b.primaire { background: var(--accent); border-color: var(--accent); color: #fff; }
+.st-pp {
+  cursor: pointer; border: 0; background: var(--accent); color: #fff;
+  width: 44px; height: 44px; border-radius: 50%; font-size: 17px;
+}
+.st-barre .grow { flex: 1; }
+.studio .lec-reperes { margin-top: 10px; }
+.st-aide { font-size: 12.5px; color: var(--doux); margin-top: 12px; line-height: 1.5; }

@@ -21,6 +21,8 @@
         '<button class="lec-pp" id="lec-pp" aria-label="Lecture">▶</button>' +
         '<div class="lec-info"><b id="lec-nom"></b><span id="lec-sous"></span></div>' +
         '<button class="lec-b2" id="lec-vit" title="Vitesse de lecture">×1</button>' +
+        '<button class="lec-b2" id="lec-bc" title="Jouer en boucle">🔁</button>' +
+        '<button class="lec-b2" id="lec-st" title="Ouvrir dans le studio">🎛</button>' +
         '<button class="lec-b2" id="lec-rep" title="Poser un repère">⚑</button>' +
         '<button class="lec-b2" id="lec-x" title="Fermer" aria-label="Fermer">×</button>' +
         '</div>' +
@@ -41,6 +43,11 @@
       document.getElementById('lec-x').onclick = function () { self.fermer(); };
       document.getElementById('lec-vit').onclick = function () { self.tourneVitesse(); };
       document.getElementById('lec-rep').onclick = function () { self.poserRepere(); };
+      document.getElementById('lec-bc').onclick = function () {
+        self.audio.loop = !self.audio.loop;
+        this.classList.toggle('actif', self.audio.loop);
+      };
+      document.getElementById('lec-st').onclick = function () { self.studio(); };
 
       var scrub = document.getElementById('lec-scrub');
       scrub.addEventListener('input', function () {
@@ -61,10 +68,11 @@
       this.audio.addEventListener('ended', function () { self.majBouton(); });
     },
 
-    jouer: function (piste, parties) {
+    jouer: function (piste, parties, chanson) {
       this.monter();
       var self = this;
       this.parties = parties || [];
+      if (chanson) this.chanson = chanson;
       if (this.piste && this.piste.id === piste.id) { this.basculer(); return; }
       if (this.url && this.objet) URL.revokeObjectURL(this.url);
       this.piste = piste;
@@ -80,6 +88,16 @@
       this.majReperes();
       this.audio.play().catch(function () { toast('Lecture impossible.'); });
       self.majBouton();
+    },
+
+    studio: function () {
+      if (!this.piste) return;
+      if (!window.Studio || !Studio.possible()) { toast('Le studio n’est pas disponible sur ce navigateur.'); return; }
+      if (this.piste.distante) { toast('Garde-la d’abord hors-ligne (⤓) : le studio travaille sur l’appareil.'); return; }
+      if (!this.chanson) { toast('Ouvre le studio depuis la liste des pistes.'); return; }
+      this.audio.pause();
+      var ch = this.chanson, pa = this.parties;
+      Studio.ouvrir(this.piste, ch, pa, function () { UI.rafraichir(ch, pa); });
     },
 
     basculer: function () {
@@ -187,9 +205,15 @@
 
   /* ------------------------------------------------------------- panneau */
 
-  UI.panneau = function () {
+  UI.panneau = function (chanson) {
+    var lien = chanson ? K.lienSur(chanson.instru) : '';
     return '<section class="pistes" id="pistes">' +
       '<h2 class="sect">Pistes</h2>' +
+      (lien
+        ? '<p class="instru-l">♫ Instru : <a href="' + esc(lien) + '" target="_blank" rel="noopener noreferrer">' +
+          esc(K.hoteCourt(lien)) + '</a> <span class="m">— le lien ouvre la page ; pour travailler dessus, ' +
+          'dépose le fichier audio ici.</span></p>'
+        : '') +
       '<div class="rangee">' +
       '<button class="b" data-p="enr">🎙 Enregistrer</button>' +
       '<button class="b" data-p="imp">+ Importer un fichier</button>' +
@@ -213,6 +237,32 @@
     var fich = document.getElementById('fich-audio');
     zone.querySelector('[data-p="imp"]').onclick = function () { fich.click(); };
     fich.onchange = function () { importer(chanson, fich.files, parties); fich.value = ''; };
+
+    // Déposer un fichier sur le panneau : le geste naturel quand l'instru vient
+    // d'arriver dans les téléchargements.
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) {
+        if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') === -1) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        zone.classList.add('depot');
+      });
+    });
+    ['dragleave', 'dragend'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) {
+        if (e.target === zone) zone.classList.remove('depot');
+      });
+    });
+    zone.addEventListener('drop', function (e) {
+      if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+      e.preventDefault();
+      zone.classList.remove('depot');
+      var audio = Array.prototype.filter.call(e.dataTransfer.files, function (f) {
+        return /^audio\//.test(f.type) || /\.(mp3|m4a|wav|aac|ogg|flac|aiff?)$/i.test(f.name);
+      });
+      if (!audio.length) { toast('Dépose un fichier audio (mp3, m4a, wav…).'); return; }
+      importer(chanson, audio, parties);
+    });
 
     UI.rafraichir(chanson, parties);
   };
@@ -252,7 +302,7 @@
           id: 'ref:' + ref.fichier, nom: ref.nom || 'Version de référence',
           etiquette: 'référence du groupe', url: ref.fichier, duree: ref.duree || 0,
           date: null, distante: true, reperes: []
-        }, parties);
+        }, parties, chanson);
       };
       var bdl = zone.querySelector('[data-dl]');
       if (bdl) bdl.onclick = function () { garderHorsLigne(chanson, ref, parties, bdl); };
@@ -260,7 +310,7 @@
       zone.querySelectorAll('[data-lire]').forEach(function (b) {
         b.onclick = function () {
           var p = liste.filter(function (x) { return x.id === b.dataset.lire; })[0];
-          if (p) Lec.jouer(p, parties);
+          if (p) Lec.jouer(p, parties, chanson);
         };
       });
       zone.querySelectorAll('[data-pm]').forEach(function (b) {
@@ -280,6 +330,7 @@
     f.className = 'feuille';
     f.innerHTML = '<div class="voile"></div><div class="menu">' +
       '<p class="mt">' + esc(p.nom) + '</p>' +
+      '<button data-m="studio">Ouvrir dans le studio</button>' +
       '<button data-m="renommer">Renommer</button>' +
       '<button data-m="etiquette">Changer l’étiquette</button>' +
       '<button data-m="exporter">Exporter le fichier</button>' +
@@ -293,7 +344,10 @@
       b.onclick = function () {
         var a = b.dataset.m;
         fermer();
-        if (a === 'renommer') {
+        if (a === 'studio') {
+          if (!window.Studio || !Studio.possible()) { toast('Le studio n’est pas disponible sur ce navigateur.'); return; }
+          Studio.ouvrir(p, chanson, parties, function () { UI.rafraichir(chanson, parties); });
+        } else if (a === 'renommer') {
           var n = prompt('Nom de la piste', p.nom);
           if (n === null) return;
           P.maj(p.id, { nom: n.trim() || p.nom }).then(function () { UI.rafraichir(chanson, parties); });

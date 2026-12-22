@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.7.3';
+  var VERSION = '1.8.0';
   var KEY = 'carnet.v1';
   var C = window.Chords;
 
@@ -71,7 +71,7 @@
   function nouvelleChanson(p) {
     return Object.assign({
       id: uid(), titre: '', auteur: '', cle: '', bpm: '', capo: 0, duree: 0, roles: '',
-      tags: [], transpose: 0, favori: false, contenu: '', maj: Date.now()
+      instru: '', tags: [], transpose: 0, favori: false, contenu: '', maj: Date.now()
     }, p || {});
   }
 
@@ -227,7 +227,8 @@
   function nettoyer(s) {
     return {
       titre: s.titre, auteur: s.auteur, cle: s.cle, bpm: s.bpm, capo: s.capo,
-      duree: s.duree || 0, roles: s.roles || '', tags: s.tags, contenu: s.contenu
+      duree: s.duree || 0, roles: s.roles || '', instru: s.instru || '',
+      tags: s.tags, contenu: s.contenu
     };
   }
 
@@ -306,6 +307,24 @@
     return (await copier(url || texte)) ? 'copie' : 'echec';
   }
 
+  /** Un lien saisi à la main : on n'en garde que http(s), jamais un javascript:. */
+  function lienSur(u) {
+    u = String(u || '').trim();
+    if (!u) return '';
+    if (!/^https?:\/\//i.test(u)) {
+      if (/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(u)) u = 'https://' + u;
+      else return '';
+    }
+    try { var p = new URL(u); return (p.protocol === 'http:' || p.protocol === 'https:') ? p.href : ''; }
+    catch (e) { return ''; }
+  }
+
+  /** « youtube.com/watch?v=… » → « YouTube », pour l'étiquette du bouton. */
+  function hoteCourt(u) {
+    try { return new URL(u).hostname.replace(/^www\./, '').replace(/\.(com|fr|be|co\.uk|net|org)$/, ''); }
+    catch (e) { return 'le lien'; }
+  }
+
   function telecharger(nom, contenu, type) {
     var blob = new Blob([contenu], { type: type || 'application/json' });
     var a = document.createElement('a');
@@ -322,6 +341,7 @@
     empaqueter: empaqueter, depaqueter: depaqueter, lienPartage: lienPartage, copier: copier,
     lireDuree: lireDuree, ecrireDuree: ecrireDuree, dureeLongue: dureeLongue,
     partager: partager, telecharger: telecharger, VERSION: VERSION,
+    lienSur: lienSur, hoteCourt: hoteCourt,
     get groupe() { return groupe; },
     set groupe(v) { groupe = v; },
     get depot() { return depot; },

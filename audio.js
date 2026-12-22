@@ -243,7 +243,7 @@
     });
   }
 
-  var ETIQUETTES = ['idée', 'maquette', 'répète', 'live', 'référence'];
+  var ETIQUETTES = ['instru', 'idée', 'maquette', 'répète', 'live', 'référence'];
 
   window.Pistes = {
     lister: lister, toutes: toutes, obtenir: obtenir, ajouter: ajouter,

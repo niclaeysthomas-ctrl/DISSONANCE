@@ -34,6 +34,10 @@
       '<label class="champ"><span>Qui fait quoi</span>' +
       '<input name="roles" type="text" value="' + esc(brouillon.roles || '') + '" ' +
       'placeholder="chant : … · solo : … · chœurs : …"></label>' +
+      '<label class="champ"><span>Lien de l’instru</span>' +
+      '<input name="instru" type="text" inputmode="url" spellcheck="false" ' +
+      'value="' + esc(brouillon.instru || '') + '" ' +
+      'placeholder="https://www.youtube.com/watch?v=…"></label>' +
       '<div class="outils-ed">' +
       '<button type="button" class="b" data-ed="accord">[ accord ]</button>' +
       '<button type="button" class="b" data-ed="partie">## partie</button>' +
@@ -71,6 +75,7 @@
       brouillon.capo = parseInt(fd.get('capo'), 10) || 0;
       brouillon.duree = K.lireDuree(fd.get('duree'));
       brouillon.roles = (fd.get('roles') || '').trim();
+      brouillon.instru = K.lienSur(fd.get('instru'));
       brouillon.tags = (fd.get('tags') || '').split(',').map(function (t) { return t.trim(); }).filter(Boolean);
       brouillon.contenu = ta.value;
     }
@@ -173,6 +178,9 @@
       e.preventDefault();
       lire();
       if (!brouillon.titre && !brouillon.contenu.trim()) { toast('Rien à enregistrer.'); return; }
+      // Un lien refusé ne doit pas disparaître en silence.
+      var saisi = (new FormData(form).get('instru') || '').toString().trim();
+      if (saisi && !brouillon.instru) { toast('Ce lien d’instru n’est pas une adresse web — rien n’a été gardé.'); return; }
       brouillon.maj = Date.now();
       if (creation) state.chansons.push(brouillon);
       else Object.assign(s, brouillon);
@@ -719,6 +727,12 @@
       'celle-là. Rien n’est enregistré.</li>' +
       '<li><b>Pistes</b> : sous les paroles, enregistre une idée au micro ou dépose un fichier. ' +
       'Voir <a href="#/aide/partager">Partager au groupe</a> pour ce qui circule et ce qui reste ici.</li>' +
+      '<li><b>L’instru</b> : colle son lien dans la fiche de la chanson (champ <i>Lien de l’instru</i>), ' +
+      'le bouton ♫ l’ouvrira. Le fichier, lui, se dépose sur le panneau des pistes : ' +
+      'l’app ne télécharge rien depuis YouTube, elle travaille ce que tu lui donnes.</li>' +
+      '<li><b>Studio</b> (menu ⋯ d’une piste, ou 🎛 sur le lecteur) : l’onde, le zoom, ' +
+      'un passage choisi au doigt, la lecture en boucle, et <i>Extraire</i> qui en fait ' +
+      'une nouvelle piste. L’originale n’est jamais touchée.</li>' +
       '</ul>' +
       '<p class="centre"><a class="btn primaire" href="#/nouveau">Écrire une chanson</a> ' +
       '<a class="btn" href="#/aide/partager">Comment on partage →</a></p>';
