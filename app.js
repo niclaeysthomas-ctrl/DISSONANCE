@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.8.0';
+  var VERSION = '1.8.1';
   var KEY = 'carnet.v1';
   var C = window.Chords;
 

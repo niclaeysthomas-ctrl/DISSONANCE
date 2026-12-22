@@ -731,8 +731,10 @@
       'le bouton ♫ l’ouvrira. Le fichier, lui, se dépose sur le panneau des pistes : ' +
       'l’app ne télécharge rien depuis YouTube, elle travaille ce que tu lui donnes.</li>' +
       '<li><b>Studio</b> (menu ⋯ d’une piste, ou 🎛 sur le lecteur) : l’onde, le zoom, ' +
-      'un passage choisi au doigt, la lecture en boucle, et <i>Extraire</i> qui en fait ' +
-      'une nouvelle piste. L’originale n’est jamais touchée.</li>' +
+      'un passage choisi au doigt, la lecture en boucle. Puis <i>Couper</i> pour enlever ' +
+      'le passage, <i>Garder</i> pour ne garder que lui, les <i>fondus</i> pour entrer ou ' +
+      'sortir du silence — et ↶ pour tout défaire. <i>Extraire</i> sort le passage choisi, ' +
+      '<i>Enregistrer</i> sort le montage entier. L’originale n’est jamais touchée.</li>' +
       '</ul>' +
       '<p class="centre"><a class="btn primaire" href="#/nouveau">Écrire une chanson</a> ' +
       '<a class="btn" href="#/aide/partager">Comment on partage →</a></p>';

@@ -146,11 +146,37 @@ hors-ligne reste entier.
 même domaine partagent un seul quota d'environ 1 Go : extraire, oui, mais en
 gardant un œil sur le poids total affiché dans les réglages.
 
-### 6.3 — Les coupes, non destructives
+### ✅ 6.3 — Les coupes, non destructives
 
-Supprimer un passage, ne garder que la sélection, fondu d'entrée et de sortie,
-annuler/refaire. Le principe : on ne touche pas au fichier, on tient une liste
-de **clips** (début, fin, gain). C'est ce qui rend l'annulation gratuite.
+*En ligne.* Le montage est une **liste de segments** qui pointent vers la piste
+décodée : `{ début, fin, fondu }`. Couper, c'est réécrire la liste — le fichier
+n'est jamais modifié, et l'annulation ne coûte rien puisqu'il suffit de rejouer
+une liste précédente.
+
+- **Couper** : le passage choisi disparaît, le reste se recolle.
+- **Garder** : il ne reste que le passage choisi.
+- **Fondu ↗ / ↘** : le son monte depuis le silence, ou y redescend, exactement
+  sur le passage choisi. Un passage porte l'un ou l'autre, pas les deux.
+- **↶ / ↷** et ⌘Z / ⇧⌘Z, sans limite de profondeur : l'historique ne stocke que
+  des listes de nombres.
+- Le bandeau dit ce qui a disparu — « Monté : 0:06 sur 0:08 · 2,0 s enlevées ·
+  1 fondu » — et prévient tant que ce n'est **pas encore enregistré**. Fermer
+  sans enregistrer demande confirmation.
+- **Enregistrer** : ce qu'on entend devient une nouvelle piste. **Extraire**
+  reste le raccourci pour sortir un seul passage sans toucher au montage. Dans
+  les deux cas l'originale reste dans la liste.
+
+**Deux choix assumés.** Le montage vit le temps de la séance : il n'est pas
+rangé sur la piste, parce que le lecteur du bas, lui, jouerait toujours le
+fichier d'origine — deux vérités pour une même piste, c'est le genre de piège
+qu'on regrette. Et les **repères disparaissent dès qu'un montage commence** :
+ils sont posés sur l'originale, donc faux dès la première coupe. On les repose
+sur la piste enregistrée.
+
+**Ce que ça coûte en mémoire.** Tant que rien n'est monté, l'app ne garde qu'un
+tampon. À la première coupe elle en tient deux : la source et le rendu, soit
+~21 Mo par minute de stéréo chacun. Sur une piste de dix minutes, c'est lourd
+pour un téléphone — travailler sur un extrait plutôt que sur l'album entier.
 
 ### 6.4 — Le multipiste
 

@@ -108,8 +108,11 @@
   /* ------------------------------------------------------------- la vue */
 
   var S = {
-    el: null, ctx: null, buf: null, pics: null, piste: null, chanson: null,
+    el: null, ctx: null, source: null, buf: null, pics: null, piste: null, chanson: null,
     parties: [], apres: null,
+    // Le montage : des segments qui pointent vers la source. Couper, c'est
+    // réécrire cette liste — la source, elle, n'est jamais touchée.
+    montage: null, hist: [], futur: [], enregistre: true,
     vue: { debut: 0, duree: 1 },
     sel: { a: null, b: null },
     tete: 0, boucle: false,
@@ -119,10 +122,11 @@
 
   function ouvrir(piste, chanson, parties, apres) {
     if (!possible()) { toast('Ce navigateur n’a pas de moteur audio.'); return; }
-    if (S.el) fermer();
+    if (S.el) fermer(true);
 
     S.piste = piste; S.chanson = chanson; S.parties = parties || []; S.apres = apres || null;
     S.sel = { a: null, b: null }; S.tete = 0; S.boucle = false; S.joue = false;
+    S.montage = null; S.hist = []; S.futur = []; S.enregistre = true;
 
     monter();
     etat('Décodage…');
@@ -134,7 +138,9 @@
     octetsDe(piste)
       .then(function (ab) { return decoder(S.ctx, ab); })
       .then(function (buf) {
-        S.buf = buf;
+        S.source = buf;
+        S.montage = [{ d: 0, f: buf.duration, fin: false, fout: false }];
+        S.buf = buf;                       // montage à l'identique : pas de copie
         S.vue = { debut: 0, duree: buf.duration };
         etat('Résumé de l’onde…');
         // Un cran de répit pour que « Résumé de l'onde » s'affiche vraiment
@@ -148,6 +154,7 @@
         dessinerOnde();
         boucleAffichage();
         majInfos();
+        majMontage();
       })
       .catch(function (e) {
         var webm = (piste.mime || '').indexOf('webm') !== -1 || (piste.mime || '').indexOf('ogg') !== -1;
@@ -157,14 +164,17 @@
       });
   }
 
-  function fermer() {
+  function fermer(force) {
+    if (!force && S.el && modifie() && !S.enregistre &&
+        !confirm('Le montage n’est pas enregistré. Fermer quand même ?')) return;
     arreterLecture();
     cancelAnimationFrame(S.raf);
     if (S.ro) { try { S.ro.disconnect(); } catch (e) {} S.ro = null; }
     if (S.ctx && S.ctx.state !== 'closed') { try { S.ctx.close(); } catch (e) {} }
     if (S.el) S.el.remove();
     // On relâche l'AudioBuffer : 21 Mo par minute de stéréo, on ne le garde pas.
-    S.el = null; S.ctx = null; S.buf = null; S.pics = null; S.gain = null;
+    S.el = null; S.ctx = null; S.buf = null; S.source = null; S.pics = null; S.gain = null;
+    S.montage = null; S.hist = []; S.futur = [];
     document.removeEventListener('keydown', clavier);
     if (S.apres) S.apres();
   }
@@ -196,6 +206,7 @@
       '<canvas class="st-calque" id="st-calque"></canvas>' +
       '</div>' +
       '<div class="st-temps"><span id="st-t">0:00</span><span id="st-sel">aucune sélection</span><span id="st-d">0:00</span></div>' +
+      '<p class="st-montage" id="st-montage" hidden></p>' +
       '<div class="st-barre">' +
       '<button class="st-pp" id="st-pp" aria-label="Lecture">▶</button>' +
       '<button class="b" id="st-boucle" title="Boucler la sélection">🔁</button>' +
@@ -204,16 +215,29 @@
       '<button class="b" id="st-tout" title="Voir toute la piste">tout</button>' +
       '<div class="grow"></div>' +
       '<button class="b" id="st-rep" title="Poser un repère">⚑</button>' +
-      '<button class="b primaire" id="st-extr">Extraire</button>' +
+      '</div>' +
+      '<div class="st-barre st-montage-barre">' +
+      '<button class="b" id="st-couper" title="Enlever le passage choisi">✂ Couper</button>' +
+      '<button class="b" id="st-garder" title="Ne garder que le passage choisi">Garder</button>' +
+      '<button class="b" id="st-fin" title="Le son monte depuis le silence sur le passage choisi">Fondu ↗</button>' +
+      '<button class="b" id="st-fout" title="Le son redescend au silence sur le passage choisi">Fondu ↘</button>' +
+      '<button class="b" id="st-annuler" title="Annuler la dernière opération">↶</button>' +
+      '<button class="b" id="st-refaire" title="Refaire">↷</button>' +
+      '<div class="grow"></div>' +
+      '<button class="b" id="st-extr" title="Le passage choisi devient une nouvelle piste">Extraire</button>' +
+      '<button class="b primaire" id="st-garderm" title="Ce que tu entends devient une nouvelle piste">Enregistrer</button>' +
       '</div>' +
       '<div class="lec-reperes" id="st-reperes"></div>' +
       '<p class="st-aide">Glisse sur l’onde pour choisir un passage. Un appui simple y pose la tête de lecture. ' +
-      'Deux doigts (ou ctrl + molette) pour zoomer.</p>' +
+      'Deux doigts (ou ctrl + molette) pour zoomer.<br>' +
+      '<b>Couper</b>, <b>Garder</b> et les <b>fondus</b> ne touchent jamais au fichier : ils se défont avec ↶. ' +
+      '<b>Extraire</b> sort le passage choisi en nouvelle piste ; <b>Enregistrer</b> sort le montage entier. ' +
+      'Dans les deux cas l’originale reste dans la liste.</p>' +
       '</div>';
     document.body.appendChild(d);
     S.el = d;
 
-    document.getElementById('st-x').onclick = fermer;
+    document.getElementById('st-x').onclick = function () { fermer(); };
     document.getElementById('st-pp').onclick = basculer;
     document.getElementById('st-boucle').onclick = function () {
       S.boucle = !S.boucle;
@@ -228,6 +252,13 @@
     };
     document.getElementById('st-rep').onclick = poserRepere;
     document.getElementById('st-extr').onclick = extraire;
+    document.getElementById('st-couper').onclick = couper;
+    document.getElementById('st-garder').onclick = garder;
+    document.getElementById('st-fin').onclick = function () { fondu('in'); };
+    document.getElementById('st-fout').onclick = function () { fondu('out'); };
+    document.getElementById('st-annuler').onclick = annuler;
+    document.getElementById('st-refaire').onclick = refaire;
+    document.getElementById('st-garderm').onclick = enregistrerMontage;
 
     brancherGestes();
     majReperes();
@@ -244,6 +275,10 @@
     var t = e.target;
     if (!S.el || (t && t.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     if (e.key === 'Escape') { e.preventDefault(); fermer(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) refaire(); else annuler();
+    }
     else if (e.key === ' ') { e.preventDefault(); basculer(); }
   }
 
@@ -386,7 +421,7 @@
       });
     }
 
-    (S.piste.reperes || []).forEach(function (r) {
+    (modifie() ? [] : (S.piste.reperes || [])).forEach(function (r) {
       var x = tx(r.t);
       if (x < -1 || x > W + 1) return;
       g.strokeStyle = couleur('--juste') || '#1a7f37';
@@ -425,6 +460,216 @@
     z.textContent = P.mmss(a) + ' → ' + P.mmss(b) + '  (' + (b - a).toFixed(1).replace('.', ',') + ' s)';
   }
 
+  /* ------------------------------------------------------------- le montage
+
+     Un montage est une liste de segments { d, f, fin, fout } : d et f sont des
+     temps DANS LA SOURCE, fin/fout disent que le segment monte depuis le
+     silence ou y redescend. Couper un passage, c'est réécrire la liste. La
+     source reste intacte, donc annuler ne coûte rien : on rejoue la liste. */
+
+  function dureeMontage(m) {
+    return (m || S.montage || []).reduce(function (n, g) { return n + (g.f - g.d); }, 0);
+  }
+
+  function identite(m) {
+    return m.length === 1 && m[0].d === 0 && !m[0].fin && !m[0].fout &&
+      Math.abs(m[0].f - S.source.duration) < 1e-6;
+  }
+
+  function modifie() { return S.montage && !identite(S.montage); }
+
+  /** Coupe la liste à l'instant t du montage, sans rien supprimer. */
+  function decouperA(m, t) {
+    var out = [], pos = 0;
+    m.forEach(function (g) {
+      var len = g.f - g.d;
+      if (t > pos + 1e-6 && t < pos + len - 1e-6) {
+        var c = g.d + (t - pos);
+        out.push({ d: g.d, f: c, fin: g.fin, fout: false });
+        out.push({ d: c, f: g.f, fin: false, fout: g.fout });
+      } else {
+        out.push(g);
+      }
+      pos += len;
+    });
+    return out;
+  }
+
+  /** Indices des segments entièrement compris dans [a, b] du montage. */
+  function dedans(m, a, b) {
+    var out = [], pos = 0;
+    m.forEach(function (g, i) {
+      var len = g.f - g.d;
+      if (pos >= a - 1e-6 && pos + len <= b + 1e-6) out.push(i);
+      pos += len;
+    });
+    return out;
+  }
+
+  /** Rend le montage en un seul tampon. À l'identique, on garde la source
+      telle quelle : pas de copie, donc pas de mémoire doublée pour rien. */
+  function rendre() {
+    if (identite(S.montage)) { S.buf = S.source; return; }
+    var sr = S.source.sampleRate, nc = S.source.numberOfChannels;
+    var total = 0;
+    var parts = S.montage.map(function (g) {
+      var i0 = Math.max(0, Math.round(g.d * sr));
+      var i1 = Math.min(S.source.length, Math.round(g.f * sr));
+      var n = Math.max(0, i1 - i0);
+      total += n;
+      return { i0: i0, n: n, fin: g.fin, fout: g.fout };
+    });
+    var out = S.ctx.createBuffer(nc, Math.max(1, total), sr);
+    for (var c = 0; c < nc; c++) {
+      var src = S.source.getChannelData(c), dst = out.getChannelData(c);
+      var pos = 0;
+      for (var k = 0; k < parts.length; k++) {
+        var b = parts[k];
+        for (var i = 0; i < b.n; i++) {
+          var v = src[b.i0 + i];
+          if (b.fin) v *= i / b.n;
+          else if (b.fout) v *= 1 - i / b.n;
+          dst[pos + i] = v;
+        }
+        pos += b.n;
+      }
+    }
+    S.buf = out;
+  }
+
+  /** Applique un nouveau montage : historique, rendu, onde, et l'écran remis
+      d'aplomb (la durée vient de changer sous les pieds de la vue). */
+  function appliquer(m, garderSelection) {
+    if (!m.length) { toast('Il ne resterait rien de la piste.'); return; }
+    arreterLecture();
+    S.hist.push(S.montage);
+    S.futur = [];
+    S.montage = m;
+    S.enregistre = false;
+    refaireRendu(garderSelection);
+  }
+
+  function refaireRendu(garderSelection) {
+    rendre();
+    S.pics = resumer(S.buf);
+    var total = S.buf.duration;
+    S.vue = { debut: 0, duree: total };
+    if (!garderSelection || S.sel.a === null) S.sel = { a: null, b: null };
+    else {
+      S.sel.a = Math.max(0, Math.min(total, S.sel.a));
+      S.sel.b = Math.max(0, Math.min(total, S.sel.b));
+    }
+    S.tete = Math.max(0, Math.min(total, S.tete));
+    majBouton();
+    dessinerOnde();
+    majInfos();
+    majMontage();
+    majReperes();
+  }
+
+  function couper() {
+    var z = bornes();
+    if (!z) { toast('Choisis d’abord le passage à couper.'); return; }
+    var m = decouperA(decouperA(S.montage, z[0]), z[1]);
+    var ix = dedans(m, z[0], z[1]);
+    var reste = m.filter(function (_, i) { return ix.indexOf(i) === -1; });
+    if (!reste.length) { toast('Il ne resterait rien : utilise plutôt « Garder ».'); return; }
+    S.tete = z[0];
+    appliquer(reste, false);
+    toast('Passage coupé. ↶ pour revenir en arrière.');
+  }
+
+  function garder() {
+    var z = bornes();
+    if (!z) { toast('Choisis d’abord le passage à garder.'); return; }
+    var m = decouperA(decouperA(S.montage, z[0]), z[1]);
+    var ix = dedans(m, z[0], z[1]);
+    var reste = m.filter(function (_, i) { return ix.indexOf(i) !== -1; });
+    S.tete = 0;
+    appliquer(reste, false);
+    toast('Il ne reste que le passage choisi.');
+  }
+
+  function fondu(sens) {
+    var z = bornes();
+    if (!z) { toast('Choisis le passage sur lequel le son doit monter ou descendre.'); return; }
+    var m = decouperA(decouperA(S.montage, z[0]), z[1]);
+    var ix = dedans(m, z[0], z[1]);
+    if (!ix.length) { toast('Passage trop court pour un fondu.'); return; }
+    m = m.map(function (g, i) {
+      if (ix.indexOf(i) === -1) return g;
+      // Un passage porte un fondu, d'entrée ou de sortie — pas les deux.
+      return { d: g.d, f: g.f, fin: sens === 'in', fout: sens === 'out' };
+    });
+    appliquer(m, true);
+    toast(sens === 'in' ? 'Fondu d’entrée posé.' : 'Fondu de sortie posé.');
+  }
+
+  function annuler() {
+    if (!S.hist.length) return;
+    arreterLecture();
+    S.futur.push(S.montage);
+    S.montage = S.hist.pop();
+    S.enregistre = identite(S.montage) ? true : S.enregistre;
+    refaireRendu(false);
+  }
+
+  function refaire() {
+    if (!S.futur.length) return;
+    arreterLecture();
+    S.hist.push(S.montage);
+    S.montage = S.futur.pop();
+    S.enregistre = false;
+    refaireRendu(false);
+  }
+
+  function majMontage() {
+    var z = document.getElementById('st-montage');
+    if (!z || !S.buf || !S.source) return;
+    // On annonce ce qui a disparu, pas le nombre de segments : un fondu
+    // découpe la liste sans rien enlever, et « 2 coupes » serait un mensonge.
+    var enleve = S.source.duration - S.buf.duration;
+    var fondus = S.montage.filter(function (g) { return g.fin || g.fout; }).length;
+    if (!modifie()) {
+      z.textContent = '';
+      z.hidden = true;
+    } else {
+      z.hidden = false;
+      z.textContent = 'Monté : ' + P.mmss(S.buf.duration) + ' sur ' + P.mmss(S.source.duration) +
+        (enleve > 0.05 ? ' · ' + enleve.toFixed(1).replace('.', ',') + ' s enlevées' : '') +
+        (fondus ? ' · ' + fondus + ' fondu' + (fondus > 1 ? 's' : '') : '') +
+        (S.enregistre ? '' : ' · pas encore enregistré');
+    }
+    var aSel = !!bornes();
+    [['st-couper', aSel], ['st-garder', aSel], ['st-fin', aSel], ['st-fout', aSel],
+     ['st-annuler', S.hist.length > 0], ['st-refaire', S.futur.length > 0],
+     ['st-garderm', modifie()]].forEach(function (p) {
+      var b = document.getElementById(p[0]);
+      if (b) b.disabled = !p[1];
+    });
+  }
+
+  /** Le montage entier devient une nouvelle piste. L'originale reste en place. */
+  function enregistrerMontage() {
+    if (!modifie()) { toast('Rien n’a été monté sur cette piste.'); return; }
+    var blob = versWav(S.buf, 0, S.buf.duration);
+    var base = (S.piste.nom || 'piste').replace(/\s*\(mont[ée]e?\)\s*$/i, '');
+    P.ajouter({
+      id: K.uid(), chansonId: S.chanson.id, nom: base + ' (montée)',
+      etiquette: S.piste.etiquette || 'maquette',
+      mime: 'audio/wav', taille: blob.size, duree: S.buf.duration,
+      date: Date.now(), blob: blob, reperes: [], venuDe: S.piste.id
+    }).then(function () {
+      S.enregistre = true;
+      majMontage();
+      toast('Montage enregistré — ' + P.mmss(S.buf.duration) + ', ' + P.poids(blob.size) +
+        '. L’originale est intacte.');
+      if (S.apres) S.apres();
+    }).catch(function () {
+      toast('Enregistrement impossible : espace saturé ?');
+    });
+  }
+
   /* ------------------------------------------------------------- gestes */
 
   function brancherGestes() {
@@ -447,6 +692,7 @@
         ancreT = xt(pointeurs[e.pointerId]);
         S.sel = { a: ancreT, b: ancreT };
         majInfos();
+        majMontage();
       } else if (n === 2) {
         // Deux doigts : on pince pour zoomer, on glisse pour se déplacer.
         mode = 'pince';
@@ -457,6 +703,7 @@
         duree0 = S.vue.duree;
         S.sel = { a: null, b: null };
         majInfos();
+        majMontage();
       }
     });
 
@@ -466,6 +713,7 @@
       if (mode === 'sel') {
         S.sel.b = xt(pointeurs[e.pointerId]);
         majInfos();
+        majMontage();
       } else if (mode === 'pince') {
         var xs = Object.keys(pointeurs).map(function (k) { return pointeurs[k]; });
         if (xs.length < 2) return;
@@ -489,6 +737,7 @@
           S.sel = { a: null, b: null };
           placer(t);
           majInfos();
+          majMontage();
         } else if (S.joue) {
           lancer(Math.min(S.sel.a, S.sel.b), true);
         }
@@ -617,6 +866,10 @@
   function poserRepere() {
     if (!S.buf) return;
     if (S.piste.distante) { toast('Garde-la hors-ligne d’abord : un repère doit se ranger quelque part.'); return; }
+    if (modifie()) {
+      toast('Les repères appartiennent à la piste d’origine. Enregistre le montage, puis pose-les dessus.');
+      return;
+    }
     var t = position();
     var deja = (S.piste.reperes || []).length;
     var defaut = S.parties[deja] || ('Repère ' + (deja + 1));
@@ -631,7 +884,7 @@
   function majReperes() {
     var z = document.getElementById('st-reperes');
     if (!z) return;
-    var r = (S.piste && S.piste.reperes) || [];
+    var r = (S.piste && !modifie() && S.piste.reperes) || [];
     z.innerHTML = r.map(function (x, i) {
       return '<button class="rep" data-t="' + x.t + '" data-i="' + i + '">' +
         esc(x.nom) + ' <span>' + P.mmss(x.t) + '</span></button>';

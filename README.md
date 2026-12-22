@@ -75,8 +75,8 @@ personne n'ait besoin de passer par GitHub.
 - **Version de référence** par chanson, déposée dans [`audio/`](audio/) :
   tout le groupe l'entend dans l'app, et peut la garder hors-ligne.
 - **Studio** : la forme d'onde d'une piste, le zoom, la sélection d'un passage,
-  la lecture en boucle A/B, et l'extraction du passage en nouvelle piste — sans
-  jamais abîmer l'original.
+  la lecture en boucle A/B, les **coupes et les fondus** avec annuler/refaire,
+  et l'extraction en nouvelle piste — sans jamais abîmer l'original.
 - **Lien de l'instru** sur la chanson, et glisser-déposer du fichier audio
   directement sur le panneau des pistes.
 - **Accordeur** intégré : il écoute la corde et dit de combien tu es à côté,
@@ -127,7 +127,22 @@ il faut l'exporter une par une (menu ⋯ de la piste). Compter ~1 Mo la minute.
 
 Le studio s'ouvre depuis le menu **⋯** d'une piste, ou depuis le bouton 🎛 du
 lecteur. On y voit l'onde, on glisse pour choisir un passage, on l'écoute en
-boucle, et **Extraire** en fait une nouvelle piste. L'originale ne bouge pas.
+boucle, et on le travaille :
+
+| Bouton | Ce qu'il fait |
+|---|---|
+| **✂ Couper** | Le passage choisi disparaît, le reste se recolle |
+| **Garder** | Il ne reste que le passage choisi |
+| **Fondu ↗ / ↘** | Le son monte depuis le silence, ou y redescend, sur le passage choisi |
+| **↶ / ↷** | Annuler, refaire (aussi ⌘Z et ⇧⌘Z) |
+| **Extraire** | Le passage choisi devient une nouvelle piste |
+| **Enregistrer** | Ce que tu entends devient une nouvelle piste |
+
+Rien de tout ça ne touche au fichier : le montage est une liste de segments qui
+pointent vers lui, donc annuler est gratuit et l'originale reste dans la liste.
+Tant que le montage n'est pas enregistré, le bandeau orange le dit et fermer
+demande confirmation. Les **repères** disparaissent dès qu'un montage commence —
+ils sont posés sur l'originale, donc faux dès la première coupe.
 
 Pour l'instru elle-même : colle son lien dans l'éditeur de la chanson (champ
 *Lien de l'instru*) — le bouton `♫ instru` l'ouvrira — et **dépose le fichier
