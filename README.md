@@ -75,9 +75,12 @@ personne n'ait besoin de passer par GitHub.
 - **Version de référence** par chanson, déposée dans [`audio/`](audio/) :
   tout le groupe l'entend dans l'app, et peut la garder hors-ligne.
 - **Studio multipiste** : plusieurs voies sur une même ligne de temps, avec
-  muet / solo / volume / panoramique et un calage au centième de seconde. Pour
-  chacune : forme d'onde, zoom, sélection, boucle A/B, **coupes et fondus** avec
-  annuler/refaire, extraction en nouvelle piste — sans jamais abîmer l'original.
+  muet / solo / volume / panoramique, vumètres et calage au centième de seconde.
+  Pour chacune : forme d'onde, zoom, sélection, boucle A/B, **coupes et fondus**
+  avec annuler/refaire, extraction en nouvelle piste — sans jamais abîmer
+  l'original.
+- **Grille des mesures** au tempo de la chanson, avec aimantation et métronome :
+  on choisit « 2 mesures », pas « 5,1 s ».
 - **Lien de l'instru** sur la chanson, et glisser-déposer du fichier audio
   directement sur le panneau des pistes.
 - **Accordeur** intégré : il écoute la corde et dit de combien tu es à côté,
@@ -136,6 +139,14 @@ une voix juste sur une instru.
 La voie qu'on touche devient la voie **active** : c'est elle que tout le reste
 travaille.
 
+**La grille, d'abord.** `⊞ Grille` trace les temps et les mesures au tempo de la
+chanson (corrigeable sur place). **Commence par *Caler la mesure 1*** : elle pose
+le premier temps sous la tête de lecture, parce qu'un morceau démarre rarement
+pile à 0:00 — et une grille mal calée est pire que pas de grille. Ensuite 🧲
+aimante tes gestes sur le temps, et la sélection se lit en mesures. `♩ clic`
+donne le métronome pendant la lecture. `⇄` fait glisser les voies pour les caler
+au lieu de choisir un passage.
+
 | Bouton | Ce qu'il fait |
 |---|---|
 | **✂ Couper** | Le passage choisi disparaît, le reste se recolle |
@@ -147,6 +158,8 @@ travaille.
 
 Rien de tout ça ne touche au fichier : le montage est une liste de segments qui
 pointent vers lui, donc annuler est gratuit et l'originale reste dans la liste.
+Les deux sorties se font **au volume d'origine** : les curseurs de la console
+servent à s'écouter, pas à graver un niveau.
 Tant que le montage n'est pas enregistré, le bandeau orange le dit et fermer
 demande confirmation. Les **repères** disparaissent dès qu'un montage commence —
 ils sont posés sur l'originale, donc faux dès la première coupe.

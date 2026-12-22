@@ -209,13 +209,47 @@ Enregistrer au micro par-dessus les voies qui jouent, et **compenser la latence*
 du casque : ce qu'on entend est déjà en retard quand on le joue, donc la prise
 tombe trop tard si on ne la recale pas.
 
-### 6.5 — Le mixage et l'export
+### ✅ 6.5 — La grille, les mètres et le confort
+
+*En ligne.* La ligne de temps parlait en secondes ; un musicien pense en
+mesures. Le `bpm` de la chanson était déjà saisi — il sert maintenant à autre
+chose qu'au métronome.
+
+- **⊞ Grille** : les temps et les mesures tracés sous l'onde, une règle numérotée
+  au-dessus. Le tempo et le nombre de temps par mesure se corrigent sur place
+  (une instru trouvée ailleurs n'est pas au tempo de la chanson).
+- **Caler la mesure 1** pose le premier temps sous la tête de lecture. À faire
+  en premier : un morceau commence rarement pile à 0:00, et une grille mal calée
+  est pire que pas de grille.
+- **🧲 Aimant** : la sélection, la tête de lecture et le calage des voies
+  tombent sur le temps. La durée choisie se lit alors « 2,5 s · 1 mesure ».
+- **♩ Clic** pendant la lecture, posé sur l'horloge audio comme les segments —
+  mesuré à 0,625 s d'écart exact à 96 bpm, sans flottement.
+- **⇄** : glisser une voie pour la caler, au lieu de choisir un passage. Le
+  début de la voie s'aimante sur le temps.
+- **Vumètres** par voie et sur la sortie, et **témoin de saturation**.
+- **Dupliquer une voie** : la source décodée est partagée, donc une voie en
+  double ne coûte pas un octet de plus.
+- La vue **suit la tête de lecture** quand on est zoomé, par pages.
+- Le **poids des pistes** de la chanson est affiché en haut du studio.
+
+**Une limite assumée.** Le témoin de saturation regarde une fenêtre d'analyse
+par image : un transitoire très court peut lui échapper. Le contrôle exact est
+fait **à l'export**, où chaque échantillon passe sous les yeux — le message dit
+alors combien ont été écrêtés.
+
+**Et un choix à connaître.** *Extraire* et *Enregistrer* sortent le son **au
+volume d'origine** : les curseurs de la console servent à s'écouter, pas à
+graver un niveau. Sinon, rejouer le fichier obtenu avec le même curseur
+l'atténuerait deux fois. C'est le mixage (6.6) qui prendra les faders en compte.
+
+### 6.6 — Le mixage et l'export
 
 `OfflineAudioContext` rend toutes les pistes en un seul fichier, plus vite que le
 temps réel. Export WAV (déjà écrit pour l'extraction), puis MP3 si on accepte
 d'embarquer un encodeur. Et la sauvegarde du projet en `.zip`.
 
-### 6.6 — Le confort
+### 6.7 — Le reste du confort
 
 Normalisation, gain, fondu enchaîné, clic calé sur le bpm de la chanson,
 repères importés des `## Couplet` d'un coup.

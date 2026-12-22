@@ -735,6 +735,11 @@
       'le passage, <i>Garder</i> pour ne garder que lui, les <i>fondus</i> pour entrer ou ' +
       'sortir du silence — et ↶ pour tout défaire. <i>Extraire</i> sort le passage choisi, ' +
       '<i>Enregistrer</i> sort le montage entier. L’originale n’est jamais touchée.</li>' +
+      '<li><b>La grille</b> : dans le studio, <i>⊞ Grille</i> trace les mesures au tempo de la ' +
+      'chanson. Commence par <i>Caler la mesure 1</i> — elle pose le premier temps sous la tête ' +
+      'de lecture, parce qu’un morceau ne démarre jamais pile à 0:00. Ensuite 🧲 aimante tes ' +
+      'gestes sur le temps : tu choisis « 2 mesures », plus « 5,1 s ». <i>♩ clic</i> donne le ' +
+      'métronome pendant la lecture.</li>' +
       '<li><b>Plusieurs voies</b> : dans le studio, <i>+ Ajouter une voie</i> empile les ' +
       'autres pistes de la chanson sur la même ligne de temps — l’instru dessous, la voix ' +
       'dessus. <b>M</b> coupe une voie, <b>S</b> n’écoute qu’elle, <b>◀ ▶</b> la calent au ' +

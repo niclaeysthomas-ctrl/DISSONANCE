@@ -77,7 +77,7 @@
 
   /** Un AudioBuffer en WAV 16 bits. Pas d'encodeur à embarquer : le WAV,
       c'est un en-tête de 44 octets et les échantillons à la suite. */
-  function versWav(buf) {
+  function versWav(buf, bilan) {
     var sr = buf.sampleRate;
     var nc = Math.min(2, buf.numberOfChannels);
     var n = buf.length;
@@ -102,15 +102,18 @@
 
     var canaux = [];
     for (var c = 0; c < nc; c++) canaux.push(buf.getChannelData(c));
-    var pos = 44;
+    var pos = 44, ecretes = 0;
     for (var i = 0; i < n; i++) {
       for (var k = 0; k < nc; k++) {
         var s = canaux[k][i];
-        if (s > 1) s = 1; else if (s < -1) s = -1;
+        // Ici la mesure est exacte : on voit passer chaque échantillon,
+        // contrairement au vumètre qui n'en regarde qu'une fenêtre par image.
+        if (s > 1) { s = 1; ecretes++; } else if (s < -1) { s = -1; ecretes++; }
         v.setInt16(pos, s < 0 ? s * 0x8000 : s * 0x7fff, true);
         pos += 2;
       }
     }
+    if (bilan) bilan.ecretes = ecretes;
     return new Blob([ab], { type: 'audio/wav' });
   }
 
@@ -124,10 +127,43 @@
     tete: 0, boucle: false,
     joue: false, t0ctx: 0, t0lig: 0, armeVirt: 0, noeuds: [],
     hist: [], futur: [],
-    raf: 0, ro: null, W: 0, H: 0, Wm: 0, Hm: 0
+    // La grille : un tempo, un nombre de temps par mesure, et surtout une
+    // ORIGINE — le premier temps de la mesure 1 tombe rarement à 0:00.
+    grille: { on: false, bpm: 100, temps: 4, origine: 0, aimant: true },
+    metro: false, mode: 'choisir', poids: '',
+    analyse: null, tampon: null,
+    raf: 0, ro: null, W: 0, H: 0, Wm: 0, Hm: 0, Wr: 0, Hr: 0
   };
 
   function voie() { return S.voies[S.actif] || null; }
+
+  /* ------------------------------------------------------------- la grille */
+
+  function pasTemps() { return 60 / Math.max(20, Math.min(300, S.grille.bpm)); }
+
+  /** Le numéro de temps (relatif à l'origine) à l'instant t. */
+  function tempsA(t) { return (t - S.grille.origine) / pasTemps(); }
+  function instantDuTemps(n) { return S.grille.origine + n * pasTemps(); }
+
+  /** Aimante un instant sur le temps le plus proche. Sans grille, ou aimant
+      coupé, l'instant ne bouge pas. */
+  function aimanter(t) {
+    if (!S.grille.on || !S.grille.aimant) return t;
+    return Math.max(0, instantDuTemps(Math.round(tempsA(t))));
+  }
+
+  /** « 8 temps · 2 mesures », pour dire une durée dans l'unité du musicien. */
+  function enTemps(duree) {
+    if (!S.grille.on) return '';
+    var n = duree / pasTemps();
+    var arrondi = Math.round(n * 10) / 10;
+    var txt = String(arrondi).replace('.', ',') + ' temps';
+    if (Math.abs(n - Math.round(n)) < 0.05 && Math.round(n) % S.grille.temps === 0 && Math.round(n) > 0) {
+      var mes = Math.round(n) / S.grille.temps;
+      txt = mes + ' mesure' + (mes > 1 ? 's' : '');
+    }
+    return txt;
+  }
 
   /* ------------------------------------------------------------- le montage
 
@@ -419,13 +455,37 @@
     });
   }
 
+  /** Le clic, programmé comme le reste : sur l'horloge audio, pas sur un
+      minuteur — sinon il flotte et ne sert plus à rien. */
+  function programmerClic(ligA, ligB, quand) {
+    if (!S.metro || !S.grille.on) return;
+    var pas = pasTemps();
+    var n0 = Math.ceil(tempsA(ligA) - 1e-6);
+    var n1 = Math.floor(tempsA(ligB) + 1e-6);
+    for (var n = n0; n <= n1; n++) {
+      var t = quand + (instantDuTemps(n) - ligA);
+      if (t < S.ctx.currentTime) continue;
+      var fort = (((n % S.grille.temps) + S.grille.temps) % S.grille.temps) === 0;
+      var o = S.ctx.createOscillator(), g = S.ctx.createGain();
+      o.frequency.value = fort ? 1600 : 1000;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(fort ? 0.4 : 0.22, t + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+      o.connect(g); g.connect(S.master);
+      o.start(t); o.stop(t + 0.08);
+      S.noeuds.push(o);
+    }
+  }
+
   function armerPlus(n) {
     var z = bornes();
     if (!z) return;
     var len = z[1] - z[0];
     if (len <= 0) return;
     for (var k = 0; k < n; k++) {
-      programmer(z[0], z[1], S.t0ctx + (S.armeVirt - S.t0lig));
+      var quand = S.t0ctx + (S.armeVirt - S.t0lig);
+      programmer(z[0], z[1], quand);
+      programmerClic(z[0], z[1], quand);
       S.armeVirt += len;
     }
   }
@@ -441,11 +501,13 @@
     S.joue = true;
     if (S.boucle && z) {
       programmer(debut, z[1], S.t0ctx);
+      programmerClic(debut, z[1], S.t0ctx);
       S.armeVirt = debut + (z[1] - debut);
       armerPlus(4);
     } else {
       var fin = z ? z[1] : dureeTotale();
       programmer(debut, fin, S.t0ctx);
+      programmerClic(debut, fin, S.t0ctx);
       S.armeVirt = fin;
     }
     majBouton();
@@ -457,6 +519,11 @@
     S.joue = false;
   }
 
+  function razSaturation() {
+    S.voies.forEach(function (v) { v.sature = false; });
+    S.satureM = false;
+  }
+
   function basculer() {
     if (!S.voies.length) return;
     if (S.joue) { S.tete = position(); arreterLecture(); majBouton(); }
@@ -464,7 +531,7 @@
   }
 
   function placer(t) {
-    S.tete = Math.max(0, Math.min(dureeTotale(), t));
+    S.tete = Math.max(0, Math.min(dureeTotale(), aimanter(t)));
     if (S.joue) lancer(S.tete);
   }
 
@@ -491,7 +558,28 @@
 
     S.ctx = new (window.AudioContext || window.webkitAudioContext)();
     S.master = S.ctx.createGain();
-    S.master.connect(S.ctx.destination);
+    S.analyse = S.ctx.createAnalyser();
+    S.analyse.fftSize = 2048;
+    S.tampon = new Uint8Array(2048);
+    S.master.connect(S.analyse);
+    S.analyse.connect(S.ctx.destination);
+
+    // La grille part du tempo de la chanson : c'est déjà la bonne valeur dans
+    // neuf cas sur dix, et elle reste modifiable ici.
+    var bpm = parseInt(chanson.bpm, 10);
+    S.grille = {
+      on: !!bpm, bpm: bpm && bpm >= 20 && bpm <= 300 ? bpm : 100,
+      temps: 4, origine: 0, aimant: true
+    };
+    S.metro = false; S.mode = 'choisir';
+    majGrille();        // la barre a été montée avant que la grille existe
+
+    P.lister(chanson.id).then(function (l) {
+      var o = l.reduce(function (n, x) { return n + (x.taille || 0); }, 0);
+      S.poids = l.length + ' piste' + (l.length > 1 ? 's' : '') + ' · ' + P.poids(o);
+      var z = document.querySelector('.st-nom span');
+      if (z) z.textContent = (S.chanson.titre || 'Sans titre') + ' · ' + S.poids;
+    });
 
     chargerVoie(piste)
       .then(function () {
@@ -515,14 +603,18 @@
         var gain = S.ctx.createGain();
         var pano = null;
         try { pano = S.ctx.createStereoPanner(); } catch (e) { pano = null; }
-        if (pano) { gain.connect(pano); pano.connect(S.master); }
-        else gain.connect(S.master);
+        var sonde = S.ctx.createAnalyser();
+        sonde.fftSize = 2048;
+        if (pano) { gain.connect(pano); pano.connect(sonde); }
+        else gain.connect(sonde);
+        sonde.connect(S.master);
         var v = {
           piste: piste, nom: piste.nom || 'Piste', source: buf,
           pics: resumer(buf),
           montage: [{ d: 0, f: buf.duration, fin: false, fout: false }],
           offset: 0, vol: 1, pan: 0, muet: false, solo: false,
-          gain: gain, pano: pano, enregistre: true
+          gain: gain, pano: pano, sonde: sonde, tampon: new Uint8Array(2048),
+          niveau: 0, sature: false, enregistre: true
         };
         S.voies.push(v);
         majGains();
@@ -571,7 +663,7 @@
     if (modifie(v) && !v.enregistre &&
         !confirm('Le montage de « ' + v.nom + ' » n’est pas enregistré. La retirer quand même ?')) return;
     arreterLecture();
-    try { v.gain.disconnect(); if (v.pano) v.pano.disconnect(); } catch (e) {}
+    try { v.gain.disconnect(); if (v.pano) v.pano.disconnect(); if (v.sonde) v.sonde.disconnect(); } catch (e) {}
     S.voies = S.voies.filter(function (x) { return x !== v; });
     S.hist = S.hist.filter(function (e) { return e.v !== v; });
     S.futur = S.futur.filter(function (e) { return e.v !== v; });
@@ -621,6 +713,15 @@
       '<p class="st-etat" id="st-etat" hidden></p>' +
       '<div id="st-corps" hidden>' +
       '<canvas class="st-mini" id="st-mini" height="38"></canvas>' +
+      '<div class="st-grille" id="st-grille">' +
+      '<button class="b" id="g-on" title="Afficher la grille des mesures">⊞ Grille</button>' +
+      '<label class="g-ch">bpm <input type="number" id="g-bpm" min="20" max="300" step="1"></label>' +
+      '<label class="g-ch">temps/mes. <input type="number" id="g-temps" min="2" max="12" step="1"></label>' +
+      '<button class="b" id="g-caler" title="Le premier temps tombe sur la tête de lecture">Caler la mesure 1</button>' +
+      '<button class="b" id="g-aimant" title="Aimanter les gestes sur le temps">🧲</button>' +
+      '<button class="b" id="g-metro" title="Clic pendant la lecture">♩ clic</button>' +
+      '</div>' +
+      '<canvas class="st-regle" id="st-regle" height="18"></canvas>' +
       '<div class="st-voies" id="st-voies"></div>' +
       '<div class="rangee st-ajout"><button class="b" id="st-ajout">+ Ajouter une voie</button></div>' +
       '<div class="st-temps"><span id="st-t">0:00</span><span id="st-sel">aucune sélection</span><span id="st-d">0:00</span></div>' +
@@ -631,7 +732,9 @@
       '<button class="b" id="st-zm" title="Dézoomer">−</button>' +
       '<button class="b" id="st-zp" title="Zoomer">+</button>' +
       '<button class="b" id="st-tout" title="Voir toute la ligne de temps">tout</button>' +
+      '<button class="b" id="st-mode" title="Déplacer les voies au lieu de choisir un passage">⇄</button>' +
       '<div class="grow"></div>' +
+      '<div class="st-vu" id="st-vu" title="Niveau de sortie"><i></i></div>' +
       '<button class="b" id="st-rep" title="Poser un repère">⚑</button>' +
       '</div>' +
       '<div class="st-barre st-montage-barre">' +
@@ -643,7 +746,7 @@
       '<button class="b" id="st-refaire" title="Refaire">↷</button>' +
       '<div class="grow"></div>' +
       '<button class="b" id="st-extr" title="Le passage choisi devient une nouvelle piste">Extraire</button>' +
-      '<button class="b primaire" id="st-garderm" title="Le montage de la voie devient une nouvelle piste">Enregistrer</button>' +
+      '<button class="b primaire" id="st-garderm" title="Le montage de la voie devient une nouvelle piste, au volume d’origine">Enregistrer</button>' +
       '</div>' +
       '<div class="lec-reperes" id="st-reperes"></div>' +
       '<p class="st-aide">Glisse sur une voie pour y choisir un passage — c’est elle que ✂ <b>Couper</b>, ' +
@@ -652,7 +755,13 @@
       'Rien n’est écrit dans les fichiers : tout se défait avec ↶. <b>M</b> coupe une voie, ' +
       '<b>S</b> n’écoute qu’elle, <b>◀ ▶</b> la calent au centième de seconde. ' +
       '<b>Extraire</b> sort le passage choisi en nouvelle piste ; <b>Enregistrer</b> sort le montage ' +
-      'de la voie. Les originales restent dans la liste.</p>' +
+      'de la voie. Les originales restent dans la liste.<br>' +
+      'Les deux sortent le son <b>au volume d’origine</b> : les curseurs de la console servent à ' +
+      's’écouter, pas à graver un niveau. C’est le mixage, à venir, qui les prendra en compte.<br>' +
+      '<b>⊞ Grille</b> pose les mesures au tempo de la chanson. <b>Caler la mesure 1</b> met le ' +
+      'premier temps sous la tête de lecture — à faire en premier, une grille mal calée est pire ' +
+      'que pas de grille. 🧲 aimante les gestes sur le temps, <b>♩ clic</b> donne le métronome ' +
+      'pendant la lecture, et <b>⇄</b> fait glisser les voies au lieu de choisir un passage.</p>' +
       '</div>';
     document.body.appendChild(d);
     S.el = d;
@@ -672,6 +781,15 @@
     };
     document.getElementById('st-rep').onclick = poserRepere;
     document.getElementById('st-extr').onclick = extraire;
+    document.getElementById('st-mode').onclick = function () {
+      S.mode = S.mode === 'choisir' ? 'caler' : 'choisir';
+      this.classList.toggle('actif', S.mode === 'caler');
+      if (S.el) S.el.classList.toggle('calage', S.mode === 'caler');
+      toast(S.mode === 'caler'
+        ? 'Glisse une voie pour la caler dans le temps.'
+        : 'Glisse pour choisir un passage.');
+    };
+    brancherGrille();
     document.getElementById('st-ajout').onclick = ajouterVoie;
     document.getElementById('st-couper').onclick = couper;
     document.getElementById('st-garder').onclick = garder;
@@ -688,6 +806,61 @@
       S.ro = new ResizeObserver(function () { mesurer(); dessinerTout(); });
       S.ro.observe(d);
     }
+  }
+
+  function brancherGrille() {
+    var on = document.getElementById('g-on');
+    var bpm = document.getElementById('g-bpm');
+    var temps = document.getElementById('g-temps');
+    var aimant = document.getElementById('g-aimant');
+    var metro = document.getElementById('g-metro');
+
+    on.onclick = function () {
+      S.grille.on = !S.grille.on;
+      majGrille();
+      dessinerTout();
+      majInfos();
+    };
+    bpm.oninput = function () {
+      var n = parseInt(bpm.value, 10);
+      if (n >= 20 && n <= 300) { S.grille.bpm = n; dessinerTout(); majInfos(); }
+    };
+    temps.oninput = function () {
+      var n = parseInt(temps.value, 10);
+      if (n >= 2 && n <= 12) { S.grille.temps = n; dessinerTout(); majInfos(); }
+    };
+    document.getElementById('g-caler').onclick = function () {
+      // L'origine se pose à la tête de lecture, sans aimantation : c'est elle
+      // qui définit la grille, elle ne peut pas s'aligner sur elle-même.
+      S.grille.origine = S.tete % pasTemps();
+      S.grille.on = true;
+      majGrille();
+      dessinerTout();
+      toast('Mesure 1 calée sur la tête de lecture.');
+    };
+    aimant.onclick = function () { S.grille.aimant = !S.grille.aimant; majGrille(); };
+    metro.onclick = function () {
+      S.metro = !S.metro;
+      majGrille();
+      if (S.joue) lancer(position());
+    };
+    majGrille();
+  }
+
+  function majGrille() {
+    var G = S.grille;
+    var bpm = document.getElementById('g-bpm');
+    var temps = document.getElementById('g-temps');
+    if (bpm && document.activeElement !== bpm) bpm.value = G.bpm;
+    if (temps && document.activeElement !== temps) temps.value = G.temps;
+    [['g-on', G.on], ['g-aimant', G.on && G.aimant], ['g-metro', G.on && S.metro]].forEach(function (p) {
+      var b = document.getElementById(p[0]);
+      if (b) b.classList.toggle('actif', !!p[1]);
+    });
+    var z = document.getElementById('st-grille');
+    if (z) z.classList.toggle('eteinte', !G.on);
+    var r = document.getElementById('st-regle');
+    if (r) r.hidden = !G.on;
   }
 
   function clavier(e) {
@@ -728,6 +901,7 @@
         '<button class="voie-b" data-v="moins" title="Avancer de 10 ms">◀</button>' +
         '<button class="voie-b" data-v="plus" title="Retarder de 10 ms">▶</button>' +
         '<button class="voie-b" data-v="menu" aria-label="Plus">⋯</button>' +
+        '<div class="voie-vu" data-v="vu" title="Niveau — touche pour oublier la saturation"><i></i></div>' +
         '</div></div>' +
         '<div class="voie-scene">' +
         '<canvas class="voie-onde"></canvas>' +
@@ -750,6 +924,7 @@
         } else {
           b.onclick = function (e) {
             e.stopPropagation();
+            if (a === 'vu') { v.sature = false; S.satureM = false; return; }
             S.actif = i;
             if (a === 'muet') { v.muet = !v.muet; majGains(); majVoies(); }
             else if (a === 'solo') { v.solo = !v.solo; majGains(); majVoies(); }
@@ -772,6 +947,21 @@
     majEtatsBoutons();
   }
 
+  /** Rafraîchit la ligne « 0:08 · cale +2,00 s » d'une voie, sans toucher au
+      reste : reconstruire pendant un glissement casserait le geste. */
+  function majVoieMeta(i) {
+    if (!S.el) return;
+    var el = S.el.querySelector('.voie[data-i="' + i + '"]');
+    var v = S.voies[i];
+    if (!el || !v) return;
+    var z = el.querySelector('.voie-m');
+    if (!z) return;
+    var meta = [P.mmss(dureeVoie(v))];
+    if (v.offset > 0.004) meta.push('cale +' + v.offset.toFixed(2).replace('.', ',') + ' s');
+    if (modifie(v)) meta.push(v.enregistre ? 'montée' : 'montée, pas enregistrée');
+    z.textContent = meta.join(' · ');
+  }
+
   /** Changer de voie active : on bascule une classe, on ne reconstruit pas.
       Reconstruire pendant un glissement remplacerait l'élément sous le doigt. */
   function majActif() {
@@ -790,6 +980,7 @@
     f.innerHTML = '<div class="voile"></div><div class="menu">' +
       '<p class="mt">' + esc(v.nom) + '</p>' +
       '<button data-m="caler">Caler le début sur la tête de lecture</button>' +
+      '<button data-m="doubler">Dupliquer la voie</button>' +
       '<button data-m="zero">Remettre au début</button>' +
       '<button data-m="retirer" class="danger">Retirer du studio</button>' +
       '<button data-m="" class="annuler">Annuler</button></div>';
@@ -801,10 +992,35 @@
         var a = b.dataset.m;
         fermerF();
         if (a === 'caler') decaler(v, S.tete - v.offset);
+        else if (a === 'doubler') doublerVoie(v);
         else if (a === 'zero') decaler(v, -v.offset);
         else if (a === 'retirer') retirerVoie(v);
       };
     });
+  }
+
+  /** Une copie de la voie : la source décodée et son résumé sont PARTAGÉS
+      (ils ne sont jamais modifiés), donc une voie en double ne coûte rien. */
+  function doublerVoie(v) {
+    var gain = S.ctx.createGain();
+    var pano = null;
+    try { pano = S.ctx.createStereoPanner(); } catch (e) { pano = null; }
+    var sonde = S.ctx.createAnalyser();
+    sonde.fftSize = 2048;
+    if (pano) { gain.connect(pano); pano.connect(sonde); } else gain.connect(sonde);
+    sonde.connect(S.master);
+    var copie = {
+      piste: v.piste, nom: v.nom + ' (copie)', source: v.source, pics: v.pics,
+      montage: v.montage.map(function (g) { return { d: g.d, f: g.f, fin: g.fin, fout: g.fout }; }),
+      offset: v.offset, vol: v.vol, pan: v.pan, muet: false, solo: false,
+      gain: gain, pano: pano, sonde: sonde, tampon: new Uint8Array(2048),
+      niveau: 0, sature: false, enregistre: true
+    };
+    S.voies.splice(S.voies.indexOf(v) + 1, 0, copie);
+    S.actif = S.voies.indexOf(copie);
+    majGains();
+    recadrer(true);
+    toast('Voie dupliquée — elle ne prend pas de mémoire en plus.');
   }
 
   function majEtatsBoutons() {
@@ -824,7 +1040,9 @@
       if (S.sel.a === null || S.sel.b === null) z.textContent = 'aucune sélection';
       else {
         var a = Math.min(S.sel.a, S.sel.b), b = Math.max(S.sel.a, S.sel.b);
-        z.textContent = P.mmss(a) + ' → ' + P.mmss(b) + '  (' + (b - a).toFixed(1).replace('.', ',') + ' s)';
+        var mes = enTemps(b - a);
+        z.textContent = P.mmss(a) + ' → ' + P.mmss(b) + '  (' +
+          (b - a).toFixed(1).replace('.', ',') + ' s' + (mes ? ' · ' + mes : '') + ')';
       }
     }
     var m = document.getElementById('st-montage');
@@ -861,6 +1079,14 @@
       c.height = Math.round(S.H * dpr);
       c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
     });
+    var regle = document.getElementById('st-regle');
+    if (regle && !regle.hidden) {
+      var rr = regle.getBoundingClientRect();
+      if (rr.width > 1) { S.Wr = Math.round(rr.width); S.Hr = Math.max(1, Math.round(rr.height)); }
+      regle.width = Math.round(S.Wr * dpr);
+      regle.height = Math.round(S.Hr * dpr);
+      regle.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     var mini = document.getElementById('st-mini');
     if (mini) {
       var rm = mini.getBoundingClientRect();
@@ -931,6 +1157,7 @@
     S.el.querySelectorAll('.voie').forEach(function (el) {
       dessinerVoie(S.voies[+el.dataset.i], el.querySelector('.voie-onde'));
     });
+    dessinerRegle();
     dessinerMini();
   }
 
@@ -941,6 +1168,8 @@
     g.clearRect(0, 0, W, H);
     g.fillStyle = couleur('--fond-2') || '#fff';
     g.fillRect(0, 0, W, H);
+
+    dessinerGrille(g, W, H);
 
     var d = dureeVoie(v);
     var muette = gainVoulu(v) === 0;
@@ -967,6 +1196,67 @@
       if (x < -1 || x > W + 1) return;
       g.beginPath(); g.moveTo(Math.round(x) + .5, 0); g.lineTo(Math.round(x) + .5, H); g.stroke();
     });
+  }
+
+  /** Les traits de la grille. On s'arrête de dessiner dès que ça devient une
+      bouillie : les temps sous 5 px, puis les mesures sous 5 px. */
+  function dessinerGrille(g, W, H) {
+    if (!S.grille.on) return;
+    var pas = pasTemps();
+    var pxTemps = pas / S.vue.duree * W;
+    if (pxTemps * S.grille.temps < 5) return;
+    var n0 = Math.floor(tempsA(S.vue.debut)) - 1;
+    var n1 = Math.ceil(tempsA(S.vue.debut + S.vue.duree)) + 1;
+    var traitTemps = couleur('--trait') || '#ddd';
+    var traitMesure = couleur('--doux') || '#888';
+    for (var n = n0; n <= n1; n++) {
+      var t = instantDuTemps(n);
+      if (t < 0) continue;
+      var x = Math.round(tx(t)) + .5;
+      if (x < 0 || x > W) continue;
+      var mesure = (((n % S.grille.temps) + S.grille.temps) % S.grille.temps) === 0;
+      if (!mesure && pxTemps < 5) continue;
+      g.strokeStyle = mesure ? traitMesure : traitTemps;
+      g.globalAlpha = mesure ? .5 : .3;
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
+  /** La règle : les numéros de mesure, pour savoir où l'on est. */
+  function dessinerRegle() {
+    var c = document.getElementById('st-regle');
+    if (!c || c.hidden || !S.grille.on) return;
+    var g = c.getContext('2d');
+    var W = S.Wr, H = S.Hr;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = couleur('--fond-3') || '#eee';
+    g.fillRect(0, 0, W, H);
+    var pas = pasTemps() * S.grille.temps;
+    var pxMesure = pas / S.vue.duree * W;
+    if (pxMesure < 4) return;
+    // Un numéro sur 1, sur 2, sur 4… selon la place disponible.
+    var saut = 1;
+    while (pxMesure * saut < 34) saut *= 2;
+    var m0 = Math.floor((S.vue.debut - S.grille.origine) / pas) - 1;
+    var m1 = Math.ceil((S.vue.debut + S.vue.duree - S.grille.origine) / pas) + 1;
+    g.font = '10px ' + (couleur('--sans') || 'sans-serif');
+    g.textBaseline = 'middle';
+    for (var m = m0; m <= m1; m++) {
+      var t = S.grille.origine + m * pas;
+      if (t < 0) continue;
+      var x = Math.round(tx(t)) + .5;
+      if (x < 0 || x > W) continue;
+      g.strokeStyle = couleur('--doux') || '#888';
+      g.globalAlpha = .55;
+      g.beginPath(); g.moveTo(x, H - 6); g.lineTo(x, H); g.stroke();
+      g.globalAlpha = 1;
+      if (m % saut === 0 && m >= 0) {
+        g.fillStyle = couleur('--doux') || '#888';
+        g.fillText(String(m + 1), x + 3, H / 2 - 1);
+      }
+    }
   }
 
   function dessinerMini() {
@@ -1043,8 +1333,59 @@
     });
   }
 
+  /** Niveau efficace 0 → 1 d'une sonde, et saturation retenue. */
+  function lireNiveau(sonde, tampon) {
+    sonde.getByteTimeDomainData(tampon);
+    var somme = 0, crete = 0;
+    for (var i = 0; i < tampon.length; i++) {
+      var v = (tampon[i] - 128) / 128;
+      somme += v * v;
+      var a = Math.abs(v);
+      if (a > crete) crete = a;
+    }
+    return { rms: Math.min(1, Math.sqrt(somme / tampon.length) * 3), crete: crete };
+  }
+
+  function majNiveaux() {
+    if (!S.el || !S.ctx) return;
+    S.el.querySelectorAll('.voie').forEach(function (el) {
+      var v = S.voies[+el.dataset.i];
+      if (!v || !v.sonde) return;
+      var n = lireNiveau(v.sonde, v.tampon);
+      v.niveau = Math.max(n.rms, v.niveau * 0.82);
+      if (n.crete >= 0.99) v.sature = true;
+      var barre = el.querySelector('.voie-vu');
+      if (barre) {
+        barre.firstChild.style.width = Math.round(v.niveau * 100) + '%';
+        barre.classList.toggle('sature', v.sature);
+      }
+    });
+    var vu = document.getElementById('st-vu');
+    if (vu && S.analyse) {
+      var m = lireNiveau(S.analyse, S.tampon);
+      S.niveauM = Math.max(m.rms, (S.niveauM || 0) * 0.82);
+      if (m.crete >= 0.99) S.satureM = true;
+      vu.firstChild.style.width = Math.round(S.niveauM * 100) + '%';
+      vu.classList.toggle('sature', !!S.satureM);
+    }
+  }
+
+  /** Quand on est zoomé, la vue suit la tête de lecture page par page —
+      la centrer en continu donne le mal de mer. */
+  function suivre(p) {
+    var total = dureeTotale();
+    if (!S.joue || S.vue.duree >= total - 0.01) return;
+    if (p >= S.vue.debut + S.vue.duree * 0.92 || p < S.vue.debut) {
+      S.vue.debut = Math.max(0, Math.min(total - S.vue.duree, p - S.vue.duree * 0.08));
+      dessinerTout();
+    }
+  }
+
   function boucleAffichage() {
+    var p0 = position();
+    suivre(p0);
     dessinerCalques();
+    majNiveaux();
     majTemps();
     if (S.joue) {
       var z = bornes();
@@ -1080,16 +1421,25 @@
       return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     }
 
+    var offset0 = 0, frac0 = 0;
+
     scene.addEventListener('pointerdown', function (e) {
       if (!S.voies.length) return;
       try { scene.setPointerCapture(e.pointerId); } catch (err) {}
       pointeurs[e.pointerId] = xLocal(e);
       var n = Object.keys(pointeurs).length;
+      if (n === 1 && S.mode === 'caler') {
+        if (S.actif !== i) { S.actif = i; majActif(); }
+        mode = 'caler';
+        frac0 = pointeurs[e.pointerId];
+        offset0 = S.voies[i].offset;
+        return;
+      }
       if (n === 1) {
         // Travailler une voie commence par la toucher.
         if (S.actif !== i) { S.actif = i; majActif(); }
         mode = 'sel';
-        ancreT = ft(pointeurs[e.pointerId]);
+        ancreT = aimanter(ft(pointeurs[e.pointerId]));
         S.sel = { a: ancreT, b: ancreT };
         majInfos();
       } else if (n === 2) {
@@ -1108,8 +1458,18 @@
     scene.addEventListener('pointermove', function (e) {
       if (!(e.pointerId in pointeurs)) return;
       pointeurs[e.pointerId] = xLocal(e);
+      if (mode === 'caler') {
+        var v = S.voies[i];
+        if (!v) return;
+        var brut = offset0 + (pointeurs[e.pointerId] - frac0) * S.vue.duree;
+        // On aimante le DÉBUT de la voie : c'est lui qu'on veut sur un temps.
+        v.offset = Math.max(0, aimanter(brut));
+        majVoieMeta(i);
+        dessinerTout();
+        return;
+      }
       if (mode === 'sel') {
-        S.sel.b = ft(pointeurs[e.pointerId]);
+        S.sel.b = aimanter(ft(pointeurs[e.pointerId]));
         majInfos();
       } else if (mode === 'pince') {
         var xs = Object.keys(pointeurs).map(function (k) { return pointeurs[k]; });
@@ -1127,6 +1487,11 @@
     function relacher(e) {
       if (!(e.pointerId in pointeurs)) return;
       delete pointeurs[e.pointerId];
+      if (mode === 'caler') {
+        S.voies[i].offset = Math.round(S.voies[i].offset * 1000) / 1000;
+        if (S.joue) lancer(position());
+        recadrer(true);
+      }
       if (mode === 'sel' && S.sel.a !== null && S.sel.b !== null) {
         if (Math.abs(S.sel.b - S.sel.a) < SEUIL_CLIC) {
           // Un appui simple pose la tête de lecture, il n'ouvre pas une sélection.
@@ -1215,14 +1580,17 @@
   /* ------------------------------------------------------------- sorties */
 
   function nouvellePiste(v, buf, nom, message) {
-    var blob = versWav(buf);
+    var bilan = {};
+    var blob = versWav(buf, bilan);
     return P.ajouter({
       id: K.uid(), chansonId: S.chanson.id, nom: nom,
       etiquette: v.piste.etiquette || 'maquette',
       mime: 'audio/wav', taille: blob.size, duree: buf.duration,
       date: Date.now(), blob: blob, reperes: [], venuDe: v.piste.id
     }).then(function () {
-      toast(message + ' — ' + P.mmss(buf.duration) + ', ' + P.poids(blob.size) + '. L’originale est intacte.');
+      toast(message + ' — ' + P.mmss(buf.duration) + ', ' + P.poids(blob.size) +
+        (bilan.ecretes ? '. ⚠ ' + bilan.ecretes + ' échantillons écrêtés : la source sature.'
+                       : '. L’originale est intacte.'));
       if (S.apres) S.apres();
       return true;
     }).catch(function () {

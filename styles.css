@@ -794,6 +794,38 @@ body.scene .ch { font-size: .76em; }
   position: absolute; inset: 0; background: none; border-color: transparent;
   touch-action: none; cursor: text;
 }
+/* la grille, la règle, les vumètres */
+.st-grille {
+  display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap;
+  margin-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--trait);
+}
+.st-grille .b {
+  cursor: pointer; border: 1px solid var(--trait); background: var(--fond-2);
+  color: inherit; border-radius: 7px; padding: 6px 10px; font-size: 12.5px;
+}
+.st-grille .b:hover { border-color: var(--doux); }
+.st-grille .b.actif { background: var(--froid); border-color: var(--froid); color: #fff; }
+.st-grille.eteinte .g-ch, .st-grille.eteinte #g-caler { opacity: .45; }
+.g-ch { display: flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--doux); }
+.g-ch input {
+  width: 56px; padding: 5px 6px; border-radius: 6px; font-size: 12.5px;
+  border: 1px solid var(--trait); background: var(--fond-2); color: inherit;
+}
+.st-regle { display: block; width: 100%; height: 18px; margin-top: 8px; border-radius: 4px; }
+.st-vu, .voie-vu {
+  height: 6px; border-radius: 3px; background: var(--trait);
+  overflow: hidden; cursor: pointer;
+}
+.st-vu { width: 74px; }
+.voie-vu { width: 46px; }
+.st-vu > i, .voie-vu > i {
+  display: block; height: 100%; width: 0%; background: var(--juste);
+  transition: width .06s linear;
+}
+.st-vu.sature > i, .voie-vu.sature > i { background: var(--rouge); }
+.studio.calage .voie-calque { cursor: grab; }
+.studio.calage .voie-calque:active { cursor: grabbing; }
+
 .st-ajout { margin-top: 8px; }
 .st-ajout .b {
   cursor: pointer; border: 1px dashed var(--trait); background: transparent;
