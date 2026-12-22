@@ -178,11 +178,36 @@ tampon. À la première coupe elle en tient deux : la source et le rendu, soit
 ~21 Mo par minute de stéréo chacun. Sur une piste de dix minutes, c'est lourd
 pour un téléphone — travailler sur un extrait plutôt que sur l'album entier.
 
-### 6.4 — Le multipiste
+### ✅ 6.4a — Le multipiste et la console
 
-Plusieurs pistes empilées et alignées, décalage dans le temps, volume, panoramique,
-muet et solo. Et **l'enregistrement par-dessus l'instru**, avec la compensation
-de la latence du casque.
+*En ligne.* Plusieurs **voies** empilées sur une ligne de temps commune.
+
+- **+ Ajouter une voie** : n'importe quelle piste de la chanson. Chacune garde
+  son propre montage ; couper sur l'une ne touche pas les autres.
+- **M** (muette), **S** (n'écouter que celle-là), **volume**, **panoramique** —
+  en direct sur le graphe audio, sans relancer la lecture.
+- **Décalage** : ◀ ▶ au centième de seconde, « caler le début sur la tête de
+  lecture », « remettre au début ». C'est ce qui aligne une voix sur une instru.
+- La voie **active** est celle qu'on touche ; c'est elle que Couper, Garder,
+  les fondus, Extraire et Enregistrer travaillent. Son nom est rappelé dans le
+  bandeau orange.
+
+**Le changement de moteur.** Jusqu'ici le montage était rendu dans un tampon
+pour être écouté — une copie de plus par voie, soit ~21 Mo par minute de
+stéréo. Au-delà de deux voies c'était intenable. Désormais **rien n'est rendu
+pour écouter** : chaque segment est programmé comme sa propre source Web Audio,
+à son instant, avec sa rampe de fondu. Une voie ne coûte plus que sa source
+décodée. Le rendu en tampon ne sert plus qu'à l'export.
+
+Effet de bord heureux : la **boucle A/B** est devenue exacte. Les itérations
+sont posées à l'avance sur l'horloge audio — mesuré sur une grille de 2,000 s,
+sans dérive ni trou — au lieu d'être relancées par un minuteur.
+
+### 6.4b — L'overdub
+
+Enregistrer au micro par-dessus les voies qui jouent, et **compenser la latence**
+du casque : ce qu'on entend est déjà en retard quand on le joue, donc la prise
+tombe trop tard si on ne la recale pas.
 
 ### 6.5 — Le mixage et l'export
 

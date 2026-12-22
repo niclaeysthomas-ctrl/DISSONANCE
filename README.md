@@ -74,9 +74,10 @@ personne n'ait besoin de passer par GitHub.
   dans la prise, lecture ralentie **sans changer la hauteur**.
 - **Version de référence** par chanson, déposée dans [`audio/`](audio/) :
   tout le groupe l'entend dans l'app, et peut la garder hors-ligne.
-- **Studio** : la forme d'onde d'une piste, le zoom, la sélection d'un passage,
-  la lecture en boucle A/B, les **coupes et les fondus** avec annuler/refaire,
-  et l'extraction en nouvelle piste — sans jamais abîmer l'original.
+- **Studio multipiste** : plusieurs voies sur une même ligne de temps, avec
+  muet / solo / volume / panoramique et un calage au centième de seconde. Pour
+  chacune : forme d'onde, zoom, sélection, boucle A/B, **coupes et fondus** avec
+  annuler/refaire, extraction en nouvelle piste — sans jamais abîmer l'original.
 - **Lien de l'instru** sur la chanson, et glisser-déposer du fichier audio
   directement sur le panneau des pistes.
 - **Accordeur** intégré : il écoute la corde et dit de combien tu es à côté,
@@ -126,8 +127,14 @@ il faut l'exporter une par une (menu ⋯ de la piste). Compter ~1 Mo la minute.
 ## Travailler une instru
 
 Le studio s'ouvre depuis le menu **⋯** d'une piste, ou depuis le bouton 🎛 du
-lecteur. On y voit l'onde, on glisse pour choisir un passage, on l'écoute en
-boucle, et on le travaille :
+lecteur. **+ Ajouter une voie** empile les autres pistes de la chanson sur la
+même ligne de temps : l'instru en dessous, la voix au-dessus. Chaque voie a son
+**M** (muette), son **S** (n'écouter que celle-là), son volume, son panoramique,
+et ses **◀ ▶** qui la calent au centième de seconde — c'est ce qui fait tomber
+une voix juste sur une instru.
+
+La voie qu'on touche devient la voie **active** : c'est elle que tout le reste
+travaille.
 
 | Bouton | Ce qu'il fait |
 |---|---|
@@ -136,7 +143,7 @@ boucle, et on le travaille :
 | **Fondu ↗ / ↘** | Le son monte depuis le silence, ou y redescend, sur le passage choisi |
 | **↶ / ↷** | Annuler, refaire (aussi ⌘Z et ⇧⌘Z) |
 | **Extraire** | Le passage choisi devient une nouvelle piste |
-| **Enregistrer** | Ce que tu entends devient une nouvelle piste |
+| **Enregistrer** | Le montage de la voie active devient une nouvelle piste |
 
 Rien de tout ça ne touche au fichier : le montage est une liste de segments qui
 pointent vers lui, donc annuler est gratuit et l'originale reste dans la liste.

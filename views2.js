@@ -735,6 +735,11 @@
       'le passage, <i>Garder</i> pour ne garder que lui, les <i>fondus</i> pour entrer ou ' +
       'sortir du silence — et ↶ pour tout défaire. <i>Extraire</i> sort le passage choisi, ' +
       '<i>Enregistrer</i> sort le montage entier. L’originale n’est jamais touchée.</li>' +
+      '<li><b>Plusieurs voies</b> : dans le studio, <i>+ Ajouter une voie</i> empile les ' +
+      'autres pistes de la chanson sur la même ligne de temps — l’instru dessous, la voix ' +
+      'dessus. <b>M</b> coupe une voie, <b>S</b> n’écoute qu’elle, <b>◀ ▶</b> la calent au ' +
+      'centième de seconde pour qu’elle tombe juste. La voie que tu touches est celle que ' +
+      'les coupes travaillent.</li>' +
       '</ul>' +
       '<p class="centre"><a class="btn primaire" href="#/nouveau">Écrire une chanson</a> ' +
       '<a class="btn" href="#/aide/partager">Comment on partage →</a></p>';

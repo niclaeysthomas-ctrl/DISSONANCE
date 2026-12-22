@@ -753,15 +753,54 @@ body.scene .ch { font-size: .76em; }
   display: block; width: 100%; height: 38px; border: 1px solid var(--trait);
   border-radius: 6px; background: var(--fond-3); cursor: pointer; touch-action: none;
 }
-.st-scene { position: relative; margin-top: 8px; }
-.st-onde, .st-calque {
-  display: block; width: 100%; height: clamp(150px, 34vh, 280px);
-  border: 1px solid var(--trait); border-radius: 8px; background: var(--fond-2);
+.st-voies { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.voie {
+  border: 1px solid var(--trait); border-left: 3px solid var(--trait);
+  border-radius: 8px; padding: 6px 7px 7px; background: var(--fond);
 }
-.st-calque {
+.voie.actif { border-left-color: var(--froid); background: var(--fond-3); }
+.voie-h { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-bottom: 6px; }
+/* Le titre prend sa propre rangée tant que l'écran est étroit : sinon le
+   texte se replie lettre par lettre entre les boutons. */
+.voie-t { flex: 1 1 100%; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.voie-c { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.voie-nom {
+  font-size: 13.5px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; flex: 0 1 auto; max-width: 60%;
+}
+.voie-m {
+  font-size: 11.5px; color: var(--doux); flex: 1 1 auto; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+@media (min-width: 720px) {
+  .voie-t { flex: 1 1 auto; }
+}
+.voie-b {
+  cursor: pointer; border: 1px solid var(--trait); background: var(--fond-2);
+  color: inherit; border-radius: 6px; padding: 4px 8px; font-size: 12px; line-height: 1.2;
+}
+.voie-b:hover { border-color: var(--doux); }
+.voie-b.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.voie-b.on.solo { background: var(--froid); border-color: var(--froid); }
+.voie-r { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--doux); }
+.voie-r input[type="range"] { width: 62px; }
+@media (max-width: 420px) { .voie-r input[type="range"] { width: 46px; } .voie-b { padding: 4px 7px; } }
+.voie-scene { position: relative; }
+.voie-onde, .voie-calque {
+  display: block; width: 100%; height: clamp(84px, 17vh, 140px);
+  border: 1px solid var(--trait); border-radius: 6px; background: var(--fond-2);
+}
+.voie-calque {
   position: absolute; inset: 0; background: none; border-color: transparent;
   touch-action: none; cursor: text;
 }
+.st-ajout { margin-top: 8px; }
+.st-ajout .b {
+  cursor: pointer; border: 1px dashed var(--trait); background: transparent;
+  color: var(--doux); border-radius: 8px; padding: 8px 13px; font-size: 13.5px;
+}
+.st-ajout .b:hover { border-color: var(--froid); color: var(--froid); }
+.menu button .m { color: var(--doux); font-size: 12px; }
 .st-temps {
   display: flex; align-items: center; gap: 10px; margin-top: 7px;
   font-size: 12px; color: var(--doux); font-variant-numeric: tabular-nums;
