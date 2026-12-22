@@ -622,8 +622,15 @@
         var pas = pasTemps();
         for (var i = 0; i < nTemps; i++) clic(tcRec + 0.25 + i * pas, i === 0);
         var preRoll = 0.25 + nTemps * pas;
-        S.prise = { mr: mr, tcRec: tcRec, preRoll: preRoll, depart: S.tete, nTemps: nTemps };
-        lancer(S.tete, tcRec + preRoll);
+        // En boucle, on ne fait pas plusieurs enregistrements : on en fait un
+        // seul, et les passages successifs en seront des tranches.
+        var z = bornes();
+        var cycle = (S.boucle && z) ? z : null;
+        S.prise = {
+          mr: mr, tcRec: tcRec, preRoll: preRoll,
+          depart: cycle ? cycle[0] : S.tete, cycle: cycle, nTemps: nTemps
+        };
+        lancer(S.prise.depart, tcRec + preRoll);
       };
       mr.onstop = function () { finirPrise(morceaux, mr.mimeType || mime); };
       mr.start(500);
@@ -647,11 +654,7 @@
     S.prise = null;
     if (!p || !morceaux.length) { toast('Prise vide.'); return; }
     var blob = new Blob(morceaux, { type: mime || 'audio/webm' });
-    // La prise commence (depart − preRoll) sur la ligne de temps, et tout ce
-    // qu'on a joué y est arrivé en retard de la latence : on la remonte.
-    var offset = p.depart - p.preRoll - S.latence;
-    var rogne = offset < 0 ? -offset : 0;
-    var nom = nomDePrise();
+    var nom = p.cycle ? 'Prises' : nomDePrise();
     toast('Prise terminée, décodage…');
     P.dureeDe(blob).then(function (d) {
       return P.ajouter({
@@ -662,22 +665,94 @@
     }).then(function (piste) {
       return chargerVoie(piste);
     }).then(function (v) {
-      v.nom = nom;
-      v.offset = Math.max(0, offset);
-      // Si la prise devait commencer avant zéro, on en coupe le début plutôt
-      // que de mentir sur son calage.
-      if (rogne > 0.001) {
-        v.montage = [{ d: Math.min(rogne, v.source.duration), f: v.source.duration, fin: false, fout: false }];
-        v.enregistre = false;
-      }
+      if (p.cycle) poserPrisesBouclees(v, p);
+      else poserPriseSimple(v, p, nom);
       S.actif = S.voies.indexOf(v);
       recadrer(true);
-      toast(nom + ' — ' + P.mmss(v.source.duration) + ', ' + P.poids(blob.size) +
-        (S.latence ? ' · recalée de ' + Math.round(S.latence * 1000) + ' ms' : '') +
-        '. Ajuste au ◀ ▶ si besoin.');
     }).catch(function () {
       toast('La prise n’a pas pu être relue sur ce navigateur.');
     });
+  }
+
+  function poserPriseSimple(v, p, nom) {
+    // La prise commence (depart − preRoll) sur la ligne de temps, et tout ce
+    // qu'on a joué y est arrivé en retard de la latence : on la remonte.
+    var offset = p.depart - p.preRoll - S.latence;
+    var rogne = offset < 0 ? -offset : 0;
+    v.nom = nom;
+    v.offset = Math.max(0, offset);
+    // Si la prise devait commencer avant zéro, on en coupe le début plutôt
+    // que de mentir sur son calage.
+    if (rogne > 0.001) {
+      v.montage = [{ d: Math.min(rogne, v.source.duration), f: v.source.duration, fin: false, fout: false }];
+      v.enregistre = false;
+    }
+    toast(nom + ' — ' + P.mmss(v.source.duration) + ', ' + P.poids(v.piste.taille) +
+      (S.latence ? ' · recalée de ' + Math.round(S.latence * 1000) + ' ms' : '') +
+      '. Ajuste au ◀ ▶ si besoin.');
+  }
+
+  /** Un seul enregistrement, découpé en passages. Le passage k commence à
+      preRoll + latence + k·L dans la source : preRoll parce que la lecture a
+      démarré après le décompte, latence parce que ce qu'on joue arrive en
+      retard, et k·L parce que la boucle a tourné k fois.
+
+      Les passages ne sont donc PAS des fichiers : ce sont des tranches de la
+      même source. Dix prises ne coûtent pas dix fois plus de mémoire. */
+  function poserPrisesBouclees(v, p) {
+    var L = p.cycle[1] - p.cycle[0];
+    var base = p.preRoll + S.latence;
+    var n = Math.floor((v.source.duration - base) / L);
+    if (n < 1) {
+      // Pas même un passage entier : on retombe sur une prise ordinaire.
+      poserPriseSimple(v, p, nomDePrise());
+      return;
+    }
+    var debut = [];
+    for (var k = 0; k < n; k++) debut.push(base + k * L);
+    v.prises = { n: n, L: L, debut: debut, choix: 0 };
+    v.nom = 'Prises (' + n + ')';
+    v.offset = p.cycle[0];
+    v.montage = [{ d: debut[0], f: debut[0] + L, fin: false, fout: false }];
+    v.enregistre = false;
+    toast(n + ' passage' + (n > 1 ? 's' : '') + ' de ' + P.mmss(L) +
+      ' · ' + P.poids(v.piste.taille) + '. Choisis le meilleur, ou prends un bout de chacun.');
+  }
+
+  /** Le numéro de passage d'un segment, retrouvé d'après sa position dans la
+      source — c'est ce qui permet d'étiqueter le montage à l'écran. */
+  function priseDe(v, g) {
+    if (!v.prises) return -1;
+    for (var k = 0; k < v.prises.n; k++) {
+      // Borne haute STRICTE : un segment qui commence pile à la frontière
+      // appartient au passage suivant, pas à celui qui finit là.
+      if (g.d >= v.prises.debut[k] - 1e-4 && g.d < v.prises.debut[k] + v.prises.L - 1e-4) return k;
+    }
+    return -1;
+  }
+
+  /** Prendre le passage k sur la tranche locale [x0, x1]. La longueur totale
+      ne change pas : on remplace un morceau par le même morceau d'une autre
+      prise. C'est tout le comping. */
+  function prendreIci(v, k, x0, x1) {
+    if (!v.prises || k < 0 || k >= v.prises.n) return;
+    var m = decouperA(decouperA(v.montage, x0), x1);
+    var avant = [], apres = [], pos = 0;
+    m.forEach(function (g) {
+      var len = g.f - g.d;
+      if (pos + len <= x0 + 1e-6) avant.push(g);
+      else if (pos >= x1 - 1e-6) apres.push(g);
+      pos += len;
+    });
+    var d0 = v.prises.debut[k] + x0;
+    var neuf = avant.concat([{ d: d0, f: d0 + (x1 - x0), fin: false, fout: false }], apres);
+    appliquer(v, neuf, true);
+  }
+
+  function choisirPrise(v, k) {
+    if (!v.prises) return;
+    v.prises.choix = Math.max(0, Math.min(v.prises.n - 1, k));
+    majVoies();
   }
 
   /** Mesure du trajet complet. On enregistre VRAIMENT, par le même chemin
@@ -1016,6 +1091,10 @@
       's’écouter, pas à graver un niveau. C’est le mixage, à venir, qui les prendra en compte.<br>' +
       '<b>⏺</b> enregistre une prise par-dessus ce qui joue — au casque, sinon le micro ' +
       'reprend l’instru. ⚙ règle la latence à rattraper et le décompte.<br>' +
+      'Avec 🔁 et un passage choisi, <b>⏺ tourne en boucle</b> : chaque tour devient un ' +
+      'passage. On choisit le meilleur avec ◀ ▶, ou on prend un bout à chacun — un passage ' +
+      'sur l’onde, puis <b>Prendre ici</b>. Les numéros sur l’onde disent d’où vient chaque ' +
+      'bout, et <b>Enregistrer</b> en fait une piste.<br>' +
       '<b>⊞ Grille</b> pose les mesures au tempo de la chanson. <b>Caler la mesure 1</b> met le ' +
       'premier temps sous la tête de lecture — à faire en premier, une grille mal calée est pire ' +
       'que pas de grille. 🧲 aimante les gestes sur le temps, <b>♩ clic</b> donne le métronome ' +
@@ -1163,6 +1242,7 @@
         '<button class="voie-b" data-v="menu" aria-label="Plus">⋯</button>' +
         '<div class="voie-vu" data-v="vu" title="Niveau — touche pour oublier la saturation"><i></i></div>' +
         '</div></div>' +
+        (v.prises ? rangeePrises(v) : '') +
         '<div class="voie-scene">' +
         '<canvas class="voie-onde"></canvas>' +
         '<canvas class="voie-calque"></canvas>' +
@@ -1193,6 +1273,24 @@
             else if (a === 'menu') menuVoie(v);
           };
         }
+      });
+      el.querySelectorAll('[data-k]').forEach(function (b) {
+        b.onclick = function (e) {
+          e.stopPropagation();
+          S.actif = i;
+          var a = b.dataset.k;
+          if (a === 'prec') choisirPrise(v, v.prises.choix - 1);
+          else if (a === 'suiv') choisirPrise(v, v.prises.choix + 1);
+          else if (a === 'tout') {
+            prendreIci(v, v.prises.choix, 0, v.prises.L);
+            toast('Toute la boucle vient du passage ' + (v.prises.choix + 1) + '.');
+          } else if (a === 'ici') {
+            var z = selLocale(v);
+            if (!z) { toast('Choisis d’abord un passage sur l’onde.'); return; }
+            prendreIci(v, v.prises.choix, z[0], z[1]);
+            toast('Ce bout vient maintenant du passage ' + (v.prises.choix + 1) + '.');
+          }
+        };
       });
       el.querySelector('.voie-h').onclick = function () {
         if (S.actif === i) return;
@@ -1232,6 +1330,17 @@
     dessinerTout();
     majInfos();
     majReperes();
+  }
+
+  function rangeePrises(v) {
+    return '<div class="voie-prises">' +
+      '<button class="voie-b" data-k="prec" title="Passage précédent">◀</button>' +
+      '<b>Passage ' + (v.prises.choix + 1) + ' / ' + v.prises.n + '</b>' +
+      '<button class="voie-b" data-k="suiv" title="Passage suivant">▶</button>' +
+      '<button class="voie-b" data-k="tout" title="Ce passage sur toute la boucle">Tout</button>' +
+      '<button class="voie-b" data-k="ici" title="Ce passage sur le morceau choisi sur l’onde">Prendre ici</button>' +
+      '<span class="m">« Tout » pour l’écouter en entier, « Prendre ici » pour n’en garder qu’un bout</span>' +
+      '</div>';
   }
 
   function menuVoie(v) {
@@ -1274,7 +1383,8 @@
       montage: v.montage.map(function (g) { return { d: g.d, f: g.f, fin: g.fin, fout: g.fout }; }),
       offset: v.offset, vol: v.vol, pan: v.pan, muet: false, solo: false,
       gain: gain, pano: pano, sonde: sonde, tampon: new Uint8Array(2048),
-      niveau: 0, sature: false, enregistre: true
+      niveau: 0, sature: false, enregistre: true,
+      prises: v.prises ? { n: v.prises.n, L: v.prises.L, debut: v.prises.debut, choix: v.prises.choix } : null
     };
     S.voies.splice(S.voies.indexOf(v) + 1, 0, copie);
     S.actif = S.voies.indexOf(copie);
@@ -1447,6 +1557,8 @@
     }
     g.globalAlpha = 1;
 
+    dessinerNumerosPrise(g, v, W, H);
+
     g.strokeStyle = couleur('--trait') || '#ddd';
     g.lineWidth = 1;
     g.beginPath(); g.moveTo(0, mi + .5); g.lineTo(W, mi + .5); g.stroke();
@@ -1517,6 +1629,32 @@
         g.fillText(String(m + 1), x + 3, H / 2 - 1);
       }
     }
+  }
+
+  /** D'où vient chaque bout : sans ça, un comp est illisible dès qu'on a
+      pris trois morceaux à trois passages différents. */
+  function dessinerNumerosPrise(g, v, W, H) {
+    if (!v.prises) return;
+    var pos = 0;
+    g.font = '10px ' + (couleur('--sans') || 'sans-serif');
+    g.textBaseline = 'top';
+    v.montage.forEach(function (seg) {
+      var len = seg.f - seg.d;
+      var k = priseDe(v, seg);
+      var x0 = tx(v.offset + pos), x1 = tx(v.offset + pos + len);
+      pos += len;
+      if (k < 0 || x1 < 0 || x0 > W) return;
+      var large = x1 - x0;
+      g.strokeStyle = couleur('--accent') || '#d9431a';
+      g.globalAlpha = .5;
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(Math.round(x0) + .5, 0); g.lineTo(Math.round(x0) + .5, H); g.stroke();
+      g.globalAlpha = 1;
+      if (large > 18) {
+        g.fillStyle = couleur('--accent') || '#d9431a';
+        g.fillText(String(k + 1), Math.max(2, x0 + 3), 3);
+      }
+    });
   }
 
   function dessinerMini() {

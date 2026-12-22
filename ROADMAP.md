@@ -239,8 +239,37 @@ réenregistré puis reposé par le studio, retombe à 3,890 s. **1 ms d'écart.*
 **Au casque.** Sans casque, le micro réenregistre ce qui joue : on se retrouve
 avec l'instru deux fois, un peu décalée. C'est dit dans les réglages.
 
-**Pas encore fait :** enregistrer plusieurs prises sur la même boucle et choisir
-la meilleure (le *comping*), et s'entendre soi-même pendant la prise.
+**Pas encore fait :** s'entendre soi-même pendant la prise.
+
+### ✅ 6.4c — Le comping
+
+*En ligne.* Avec 🔁 et un passage choisi, **⏺ tourne en boucle** : on chante
+cinq fois d'affilée, puis on choisit.
+
+L'astuce qui rend tout simple : on ne fait **pas** cinq enregistrements. On en
+fait **un seul**, et les passages n'en sont que des tranches. Le passage k
+commence à `preRoll + latence + k·L` dans la source — le décompte, le retard,
+et k tours de boucle. Dix prises ne coûtent donc pas dix fois plus de mémoire,
+et surtout : **un comp n'est rien d'autre qu'un montage** sur cette source. La
+lecture, le dessin, l'annulation et l'export marchaient déjà.
+
+- **◀ Passage 2 / 5 ▶** choisit, sans rien changer — écouter un passage ne doit
+  pas détruire l'assemblage en cours.
+- **Tout** met le passage choisi sur toute la boucle.
+- **Prendre ici** ne le met que sur le morceau choisi sur l'onde. C'est le
+  comping : le début du passage 3, la fin du passage 1.
+- Les **numéros peints sur l'onde** disent d'où vient chaque bout.
+- Tout passe par ↶, et **Enregistrer** aplatit le comp en une piste.
+
+La longueur ne bouge jamais : on remplace un morceau par le même morceau d'une
+autre prise. C'est ce qui garantit qu'un comp reste calé sur la boucle.
+
+**Vérifié avec un micro qui monte en fréquence**, pour que chaque passage soit
+reconnaissable à l'oreille de la machine : trois passages à 336, 434 et 536 Hz ;
+un comp « passage 3 puis passage 1 » aplati donne **exactement 2,500 s**, avec
+536 Hz sur la première moitié et 384 Hz sur la seconde — soit précisément la
+seconde moitié du passage 1. Et en boucle fermée, les trois passages tombent au
+même échantillon près : **0 ms d'écart** entre leurs transitoires.
 
 ### ✅ 6.5 — La grille, les mètres et le confort
 

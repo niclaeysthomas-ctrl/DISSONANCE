@@ -81,8 +81,9 @@ personne n'ait besoin de passer par GitHub.
   l'original.
 - **Grille des mesures** au tempo de la chanson, avec aimantation et métronome :
   on choisit « 2 mesures », pas « 5,1 s ».
-- **Overdub** : enregistrer au micro par-dessus les voies qui jouent, décompte
-  d'une mesure, et la latence rattrapée (mesurable en quatre clics).
+- **Overdub et comping** : enregistrer au micro par-dessus les voies qui jouent,
+  décompte d'une mesure, latence rattrapée (mesurable en quatre clics) — et en
+  boucle, chaque tour devient un passage dont on garde le meilleur bout.
 - **Lien de l'instru** sur la chanson, et glisser-déposer du fichier audio
   directement sur le panneau des pistes.
 - **Accordeur** intégré : il écoute la corde et dit de combien tu es à côté,
@@ -151,6 +152,17 @@ latence à rattraper, et *Mesurer la latence* la trouve toute seule en envoyant
 quatre clics et en regardant où ils reviennent dans l'enregistrement. La prise
 devient une piste de la chanson et une voie calée au bon endroit ; `◀ ▶`
 rattrapent le reste au centième de seconde.
+
+**Plusieurs fois de suite, puis on choisit.** Avec `🔁` et un passage choisi,
+`⏺` tourne en boucle : tu chantes cinq fois, et tu obtiens une voie *Prises (5)*.
+`◀ Passage 2 / 5 ▶` choisit celui qu'on regarde, **Tout** le met sur toute la
+boucle, et **Prendre ici** ne le met que sur le morceau sélectionné sur l'onde —
+le début du passage 3, la fin du passage 1. Les numéros peints sur l'onde disent
+d'où vient chaque bout, `↶` défait tout, et **Enregistrer** aplatit le résultat
+en une piste.
+
+Les passages ne sont pas cinq fichiers : c'est un seul enregistrement dont on
+prend des tranches. Dix prises ne coûtent pas dix fois plus de mémoire.
 
 **La grille, d'abord.** `⊞ Grille` trace les temps et les mesures au tempo de la
 chanson (corrigeable sur place). **Commence par *Caler la mesure 1*** : elle pose

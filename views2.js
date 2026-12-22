@@ -739,6 +739,10 @@
       'que les voies jouent, avec un décompte d’une mesure. <b>Mets un casque</b> — sinon le ' +
       'micro reprend l’instru et tu l’auras deux fois. ⚙ règle la latence à rattraper, et ' +
       '<i>Mesurer la latence</i> la trouve toute seule.</li>' +
+      '<li><b>Plusieurs fois, puis on choisit</b> : avec 🔁 et un passage choisi, <i>⏺</i> ' +
+      'tourne en boucle — chaque tour devient un passage. <i>◀ ▶</i> pour les parcourir, ' +
+      '<i>Tout</i> pour en garder un entier, <i>Prendre ici</i> pour n’en prendre qu’un bout. ' +
+      'Les numéros sur l’onde disent d’où vient chaque morceau.</li>' +
       '<li><b>La grille</b> : dans le studio, <i>⊞ Grille</i> trace les mesures au tempo de la ' +
       'chanson. Commence par <i>Caler la mesure 1</i> — elle pose le premier temps sous la tête ' +
       'de lecture, parce qu’un morceau ne démarre jamais pile à 0:00. Ensuite 🧲 aimante tes ' +

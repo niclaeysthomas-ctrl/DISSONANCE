@@ -785,6 +785,13 @@ body.scene .ch { font-size: .76em; }
 .voie-r { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--doux); }
 .voie-r input[type="range"] { width: 62px; }
 @media (max-width: 420px) { .voie-r input[type="range"] { width: 46px; } .voie-b { padding: 4px 7px; } }
+.voie-prises {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin: 0 0 6px; padding: 5px 6px; border-radius: 6px;
+  background: var(--accent-doux); font-size: 12px;
+}
+.voie-prises b { font-size: 12.5px; }
+.voie-prises .m { color: var(--doux); font-size: 11px; }
 .voie-scene { position: relative; }
 .voie-onde, .voie-calque {
   display: block; width: 100%; height: clamp(84px, 17vh, 140px);
