@@ -735,6 +735,11 @@
       'le passage, <i>Garder</i> pour ne garder que lui, les <i>fondus</i> pour entrer ou ' +
       'sortir du silence — et ↶ pour tout défaire. <i>Extraire</i> sort le passage choisi, ' +
       '<i>Enregistrer</i> sort le montage entier. L’originale n’est jamais touchée.</li>' +
+      '<li><b>Le poids</b> : ce qui sort du studio est compressé — environ 1 Mo la minute au ' +
+      'lieu de 10. En échange l’encodeur tourne <b>en temps réel</b> : trois minutes de ' +
+      'maquette demandent trois minutes, page ouverte. ⚙ permet de revenir au WAV, immédiat ' +
+      'et lisible partout — c’est le bon choix pour un fichier à envoyer au groupe depuis un ' +
+      'ordinateur.</li>' +
       '<li><b>Sortir une maquette</b> : menu ⋯ du studio → <i>Mixer toutes les voies en une ' +
       'piste</i>. Tout y passe — volumes, panoramiques, muets, solos, décalages, montages — et ' +
       'si tu as choisi un passage, il ne mixe que lui. Si ça sature, il te dit de combien et ' +

@@ -117,6 +117,114 @@
     return new Blob([ab], { type: 'audio/wav' });
   }
 
+  /* ------------------------------------------------------------- la sortie
+
+     Un WAV pèse ~10,6 Mo la minute ; une maquette de trois minutes mange 32 Mo
+     d'un quota d'environ 1 Go partagé avec toutes les autres apps du domaine.
+     On compresse donc les sorties, par le même encodeur que les prises — donc
+     dans un format que l'app sait forcément relire.
+
+     Le prix : l'encodeur tourne en TEMPS RÉEL. Trois minutes de maquette
+     demandent trois minutes. C'est assumé : WebCodecs irait plus vite, mais il
+     ne rend que des paquets bruts, et il faudrait écrire un conteneur par
+     plateforme — Ogg pour l'Opus que Safari ne lit pas, MP4 pour l'AAC.
+     Beaucoup de code fragile pour gagner de l'attente. */
+
+  function compressionPossible() {
+    return typeof MediaRecorder !== 'undefined' &&
+      typeof AudioContext !== 'undefined' &&
+      !!(AudioContext.prototype && AudioContext.prototype.createMediaStreamDestination);
+  }
+
+  /** Rejoue le tampon dans un contexte live dont la seule sortie est
+      l'enregistreur : rien ne va vers les haut-parleurs, donc compresser ne
+      fait aucun bruit. */
+  function encoderFlux(buf, surAvancement) {
+    return new Promise(function (res, rej) {
+      var ctx;
+      try { ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+      catch (e) { rej(e); return; }
+      var fini = false;
+      var minuteur = 0;
+      function nettoyer() {
+        clearInterval(minuteur);
+        if (ctx && ctx.state !== 'closed') { try { ctx.close(); } catch (e) {} }
+      }
+      try {
+        var dest = ctx.createMediaStreamDestination();
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(dest);
+        var mime = P.formatDispo();
+        var mr = new MediaRecorder(dest.stream, mime ? { mimeType: mime } : undefined);
+        var morceaux = [];
+        mr.ondataavailable = function (e) { if (e.data && e.data.size) morceaux.push(e.data); };
+        mr.onstop = function () {
+          if (fini) return;
+          fini = true;
+          var type = mr.mimeType || mime || 'audio/webm';
+          nettoyer();
+          res(new Blob(morceaux, { type: type }));
+        };
+        mr.onerror = function () { if (!fini) { fini = true; nettoyer(); rej(new Error('encodeur')); } };
+        var t0 = ctx.currentTime;
+        // La source ne part QUE lorsque l'enregistreur tourne vraiment :
+        // la lancer avant mangeait les premières dizaines de millisecondes.
+        mr.onstart = function () {
+          t0 = ctx.currentTime;
+          src.start();
+        };
+        mr.start(1000);
+        // Et on laisse de la queue : l'encodeur travaille par paquets, le
+        // dernier ne part qu'après la fin du son.
+        src.onended = function () {
+          setTimeout(function () { try { mr.stop(); } catch (e) {} }, 500);
+        };
+        if (surAvancement) {
+          minuteur = setInterval(function () {
+            if (fini) return;
+            surAvancement(Math.min(1, (ctx.currentTime - t0) / Math.max(0.1, buf.duration)));
+          }, 250);
+        }
+        // Garde-fou : si l'encodeur ne rend jamais la main, on ne reste pas
+        // bloqué pour toujours.
+        setTimeout(function () {
+          if (!fini) { try { mr.stop(); } catch (e) {} }
+        }, (buf.duration + 10) * 1000);
+      } catch (e) {
+        nettoyer();
+        rej(e);
+      }
+    });
+  }
+
+  /** Le fichier d'une sortie : compressé si on peut et si on veut, sinon le
+      WAV d'origine. Dans les deux cas on dit ce qui a été fait. */
+  function fabriquerFichier(buf) {
+    if (!S.compresser || !compressionPossible()) {
+      var bilan = {};
+      var blob = versWav(buf, bilan);
+      return Promise.resolve({ blob: blob, ecretes: bilan.ecretes || 0, compresse: false });
+    }
+    var ecretes = 0;
+    for (var c = 0; c < buf.numberOfChannels; c++) {
+      var d = buf.getChannelData(c);
+      for (var i = 0; i < d.length; i++) if (d[i] > 1 || d[i] < -1) ecretes++;
+    }
+    etat('Compression… 0 % · reste sur la page');
+    return encoderFlux(buf, function (p) {
+      etat('Compression… ' + Math.round(p * 100) + ' % · reste sur la page');
+    }).then(function (blob) {
+      etat('');
+      return { blob: blob, ecretes: ecretes, compresse: true };
+    }).catch(function () {
+      etat('');
+      toast('Compression impossible — le fichier part en WAV.');
+      var b2 = {};
+      return { blob: versWav(buf, b2), ecretes: b2.ecretes || 0, compresse: false };
+    });
+  }
+
   /* ------------------------------------------------------------- l'état */
 
   var S = {
@@ -130,7 +238,7 @@
     // La grille : un tempo, un nombre de temps par mesure, et surtout une
     // ORIGINE — le premier temps de la mesure 1 tombe rarement à 0:00.
     grille: { on: false, bpm: 100, temps: 4, origine: 0, aimant: true },
-    metro: false, mode: 'choisir', poids: '',
+    metro: false, mode: 'choisir', poids: '', compresser: true,
     // La prise : le micro, la latence mesurée, et le décompte.
     flux: null, micSrc: null, micAnalyse: null, micTampon: null,
     prise: null, enr: false, latence: 0, decompte: true,
@@ -162,6 +270,7 @@
       },
       latence: S.latence,
       decompte: S.decompte,
+      compresser: S.compresser,
       actif: S.actif,
       voies: S.voies.map(function (v) {
         return {
@@ -249,6 +358,7 @@
       }
       if (typeof projet.latence === 'number') S.latence = projet.latence;
       if (typeof projet.decompte === 'boolean') S.decompte = projet.decompte;
+      if (typeof projet.compresser === 'boolean') S.compresser = projet.compresser;
       if (typeof projet.actif === 'number') S.actif = Math.max(0, Math.min(S.voies.length - 1, projet.actif));
       majGains();
       // La piste par laquelle on est entré rejoint le projet si elle n'y est pas.
@@ -985,6 +1095,16 @@
       '<button class="b" data-p="mesurer">Mesurer la latence</button>' +
       '<label class="coche-l"><input type="checkbox" id="pr-dec"' + (S.decompte ? ' checked' : '') +
       '> Décompte d’une mesure avant la prise</label>' +
+      '<label class="coche-l"><input type="checkbox" id="pr-comp"' + (S.compresser ? ' checked' : '') +
+      (compressionPossible() ? '' : ' disabled') +
+      '> Compresser ce qui sort du studio</label>' +
+      '<p class="enr-txt">Un WAV pèse ~10,6 Mo la minute, un fichier compressé environ 1. ' +
+      'En échange, l’encodeur travaille <b>en temps réel</b> : une maquette de trois minutes ' +
+      'demande trois minutes, page ouverte. Il ajoute aussi ~70 ms de silence en tête — sans ' +
+      'rien perdre du son.<br>' +
+      'Le format est celui du navigateur : <b>mp4/AAC</b> depuis un iPhone, lisible partout ; ' +
+      '<b>webm/Opus</b> depuis Chrome, que les vieux Safari ne lisent pas. Pour un fichier à ' +
+      'envoyer au groupe depuis un ordinateur, décoche : le WAV s’ouvre chez tout le monde.</p>' +
       '<button class="annuler" data-p="">Fermer</button></div>';
     document.body.appendChild(f);
     var fermerF = function () { f.remove(); };
@@ -993,7 +1113,8 @@
       var n = parseInt(this.value, 10);
       if (n >= 0 && n <= 500) { S.latence = n / 1000; majPrise(); }
     };
-    f.querySelector('#pr-dec').onchange = function () { S.decompte = this.checked; };
+    f.querySelector('#pr-dec').onchange = function () { S.decompte = this.checked; marquerProjet(); };
+    f.querySelector('#pr-comp').onchange = function () { S.compresser = this.checked; marquerProjet(); };
     f.querySelectorAll('[data-p]').forEach(function (b) {
       b.onclick = function () {
         if (b.dataset.p === 'mesurer') { fermerF(); mesurerLatence(); }
@@ -2176,20 +2297,22 @@
   /* ------------------------------------------------------------- sorties */
 
   function nouvellePiste(v, buf, nom, message) {
-    var bilan = {};
-    var blob = versWav(buf, bilan);
-    return P.ajouter({
-      id: K.uid(), chansonId: S.chanson.id, nom: nom,
-      etiquette: v.piste.etiquette || 'maquette',
-      mime: 'audio/wav', taille: blob.size, duree: buf.duration,
-      date: Date.now(), blob: blob, reperes: [], venuDe: v.piste.id
-    }).then(function () {
-      toast(message + ' — ' + P.mmss(buf.duration) + ', ' + P.poids(blob.size) +
-        (bilan.ecretes ? '. ⚠ ' + bilan.ecretes + ' échantillons écrêtés : la source sature.'
-                       : '. L’originale est intacte.'));
-      if (S.apres) S.apres();
-      return true;
+    return fabriquerFichier(buf).then(function (f) {
+      return P.ajouter({
+        id: K.uid(), chansonId: S.chanson.id, nom: nom,
+        etiquette: v.piste.etiquette || 'maquette',
+        mime: f.blob.type || 'audio/wav', taille: f.blob.size, duree: buf.duration,
+        date: Date.now(), blob: f.blob, reperes: [], venuDe: v.piste.id
+      }).then(function () {
+        toast(message + ' — ' + P.mmss(buf.duration) + ', ' + P.poids(f.blob.size) +
+          (f.compresse ? ' (compressé)' : '') +
+          (f.ecretes ? '. ⚠ ' + f.ecretes + ' échantillons au-delà de 1 : la source sature.'
+                     : '. L’originale est intacte.'));
+        if (S.apres) S.apres();
+        return true;
+      });
     }).catch(function () {
+      etat('');
       toast('Enregistrement impossible : espace saturé ?');
       return false;
     });
@@ -2275,24 +2398,25 @@
           toast('Niveau ramené de ' + String(r).replace('.', ',') + ' à 0,99.');
         }
       }
-      var bilan = {};
-      var blob = versWav(buf, bilan);
       var nom = 'Mixage' + (z ? ' (' + P.mmss(a) + '–' + P.mmss(b) + ')' : '');
-      return P.ajouter({
-        id: K.uid(), chansonId: S.chanson.id, nom: nom, etiquette: 'maquette',
-        mime: 'audio/wav', taille: blob.size, duree: buf.duration,
-        date: Date.now(), blob: blob, reperes: []
-      }).then(function () {
-        if (S.apres) S.apres();
-        toast(nom + ' — ' + S.voies.length + ' voie' + (S.voies.length > 1 ? 's' : '') +
-          (muettes ? ' dont ' + muettes + ' muette' + (muettes > 1 ? 's' : '') : '') +
-          ' · ' + P.mmss(buf.duration) + ' · ' + P.poids(blob.size) +
-          (bilan.ecretes ? ' · ⚠ ' + bilan.ecretes + ' échantillons écrêtés' : '') + '.');
-        if (blob.size > 20 * 1024 * 1024) {
-          setTimeout(function () {
-            toast('Le mixage pèse ' + P.poids(blob.size) + ' : exporte-le et retire-le d’ici.');
-          }, 3200);
-        }
+      return fabriquerFichier(buf).then(function (f) {
+        return P.ajouter({
+          id: K.uid(), chansonId: S.chanson.id, nom: nom, etiquette: 'maquette',
+          mime: f.blob.type || 'audio/wav', taille: f.blob.size, duree: buf.duration,
+          date: Date.now(), blob: f.blob, reperes: []
+        }).then(function () {
+          if (S.apres) S.apres();
+          toast(nom + ' — ' + S.voies.length + ' voie' + (S.voies.length > 1 ? 's' : '') +
+            (muettes ? ' dont ' + muettes + ' muette' + (muettes > 1 ? 's' : '') : '') +
+            ' · ' + P.mmss(buf.duration) + ' · ' + P.poids(f.blob.size) +
+            (f.compresse ? ' (compressé)' : '') +
+            (f.ecretes ? ' · ⚠ ' + f.ecretes + ' échantillons écrêtés' : '') + '.');
+          if (f.blob.size > 20 * 1024 * 1024) {
+            setTimeout(function () {
+              toast('Le mixage pèse ' + P.poids(f.blob.size) + ' : exporte-le et retire-le d’ici.');
+            }, 3200);
+          }
+        });
       });
     }).catch(function () {
       etat('');

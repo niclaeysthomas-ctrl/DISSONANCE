@@ -371,9 +371,40 @@ pour 0,50 demandés. Voie coupée : le canal gauche tombe à **zéro**. Saturati
 forcée à quatre voies : question posée avec la crête réelle (2,53), refus →
 3902 échantillons écrêtés annoncés, acceptation → crête à **0,990**.
 
-**Ce qui reste à faire ici :** le WAV pèse ~10,6 Mo la minute. La compression
-(WebCodecs côté Safari 26+, ou un encodeur embarqué) est le prochain pas — et
-c'est elle qui lèvera la pression sur le quota.
+### ✅ 6.7b — La compression des sorties
+
+*En ligne.* Un WAV pèse ~10,6 Mo la minute ; une maquette de trois minutes
+mangeait 32 Mo d'un quota d'environ 1 Go partagé avec toutes les autres apps.
+Les sorties du studio — extraits, montages, mixages — sont maintenant
+compressées : **×11,8 mesuré**, 1,4 Mo tombent à 120 Ko.
+
+**Le chemin que j'ai écarté.** Je t'avais annoncé WebCodecs comme le plus
+propre. Il ne tient pas à l'examen : `AudioEncoder` ne rend que des paquets
+bruts, sans conteneur. Il aurait fallu écrire un muxer **par plateforme** — Ogg
+pour l'Opus, que Safari ne lit pas, et MP4 pour l'AAC. Beaucoup de code fragile,
+difficile à vérifier, pour gagner de l'attente.
+
+**Ce qui est fait à la place :** le même encodeur que les prises
+(`MediaRecorder`), donc un format que l'app sait forcément relire. Le tampon
+rendu est rejoué dans un contexte dont la seule sortie est l'enregistreur —
+compresser ne fait donc aucun bruit.
+
+**Le prix, assumé et affiché :** l'encodeur travaille **en temps réel**. Trois
+minutes de maquette demandent trois minutes, page ouverte, avec l'avancement à
+l'écran. Une case à cocher dans ⚙ permet de revenir au WAV, immédiat et sans
+perte — et c'est le bon choix pour un fichier à envoyer au groupe depuis un
+ordinateur, puisque le format suit le navigateur : mp4/AAC depuis un iPhone
+(lisible partout), webm/Opus depuis Chrome (que les vieux Safari ignorent).
+
+**Mesuré contre le WAV du même mixage :** corrélation **0,9995**, RMS identique
+à 0,2 % près, **×11,8** sur la taille. Et le fichier compressé se recharge comme
+voie du studio et se lit dans le lecteur du bas.
+
+**Un défaut corrigé, un autre assumé.** La source partait avant que
+l'enregistreur ne tourne vraiment : **58 ms de musique étaient coupées à la
+fin**. Elle ne démarre plus qu'au signal de l'enregistreur — rien n'est perdu,
+au prix de **~70 ms de silence en tête**. Perdre du silence au début vaut mieux
+que perdre la fin d'un accord.
 
 ### 6.8 — Le reste du confort
 

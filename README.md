@@ -83,6 +83,8 @@ personne n'ait besoin de passer par GitHub.
   on choisit « 2 mesures », pas « 5,1 s ».
 - **Mixage** : toutes les voies en un seul fichier, volumes, panoramiques,
   muets et solos compris — et il prévient plutôt que de corriger en douce.
+- **Sorties compressées** : ~11 fois plus légères qu'un WAV, au prix d'un
+  encodage en temps réel. Décochable dans ⚙.
 - **Projet de studio gardé** : l'arrangement — voies, montages, décalages,
   console, grille — se rouvre tel qu'on l'a laissé.
 - **Overdub et comping** : enregistrer au micro par-dessus les voies qui jouent,
@@ -219,8 +221,17 @@ audio** sur le panneau des pistes quand tu l'as. L'app ne télécharge rien
 depuis YouTube : une page servie par GitHub Pages n'a pas accès au flux audio
 d'une vidéo, et ce n'est pas ce que le site autorise.
 
-**Le poids :** un extrait est écrit en WAV, ~10 Mo la minute. Les réglages
-affichent le total gardé sur l'appareil ; vide ce qui ne sert plus.
+**Le poids :** les sorties du studio sont compressées par défaut — environ
+1 Mo la minute au lieu de 10. En échange l'encodeur tourne **en temps réel** :
+une maquette de trois minutes demande trois minutes, page ouverte. La case
+*Compresser ce qui sort du studio* (⚙ dans le studio) permet de revenir au WAV,
+immédiat et sans perte.
+
+Le format suit le navigateur : **mp4/AAC** depuis un iPhone, lisible partout ;
+**webm/Opus** depuis Chrome, que les vieux Safari ne lisent pas. Pour un fichier
+à envoyer au groupe depuis un ordinateur, décoche la compression.
+
+Les réglages affichent le total gardé sur l'appareil ; vide ce qui ne sert plus.
 
 ## Où sont mes chansons ?
 
