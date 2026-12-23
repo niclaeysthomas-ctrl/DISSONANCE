@@ -406,6 +406,51 @@ fin**. Elle ne démarre plus qu'au signal de l'enregistreur — rien n'est perdu
 au prix de **~70 ms de silence en tête**. Perdre du silence au début vaut mieux
 que perdre la fin d'un accord.
 
+### ✅ 6.7c — La transposition
+
+*En ligne.* **Transposer une voie** (menu de la voie) : changer la hauteur
+**sans toucher à la durée**, pour qu'une instru trouvée dans la mauvaise
+tonalité tombe sur la tienne. De −12 à +12 demi-tons.
+
+**J'avais annoncé une dépendance ; elle n'était pas nécessaire.** SoundTouchJS
+est conçu pour le temps réel — AudioWorklet, flux, latence. Ici le besoin est
+un traitement **hors ligne**, une fois, sur un tampon entier. Toute cette
+machinerie était superflue, et l'algorithme tient en une centaine de lignes.
+
+**Comment ça marche, en deux temps.** On ÉTIRE le son d'un facteur p sans
+toucher à sa hauteur, puis on le relit p fois plus vite : la durée revient à
+l'identique, la hauteur a été multipliée par p. Le second temps est confié au
+moteur audio (`playbackRate`), qui rééchantillonne mieux que ce qu'on écrirait
+ici. Le premier est un **WSOLA** : on découpe en fenêtres qui se recouvrent de
+moitié, et pour chacune on cherche, dans une petite tolérance, l'endroit qui
+*ressemble* le plus à ce qu'on vient d'écrire. C'est cette recherche de
+ressemblance qui évite les clics — sans elle on recollerait des morceaux d'onde
+en opposition de phase.
+
+**La durée constante n'est pas un détail :** c'est elle qui fait que le montage,
+les décalages et les passages de prises restent valables après transposition.
+Vérifié : une coupe faite avant la transposition est toujours là après.
+
+**Mesuré, sur un sinus puis sur de la musique :**
+
+| Épreuve | Attendu | Obtenu |
+|---|---|---|
+| 220 Hz, +12 demi-tons | 440 Hz | **440,0 Hz** |
+| 220 Hz, −5 demi-tons | 164,8 Hz | **164,7 Hz** |
+| 220 Hz stéréo, −2 demi-tons | 196,0 Hz | **196,00 Hz, 0 cent d'écart** |
+| instru de blues, −2 demi-tons | ×0,8909 | **×0,8894, soit 3 cents** |
+| durée, dans tous les cas | inchangée | **0 ms d'écart** |
+
+L'amplitude est conservée au millième près (crête et RMS identiques) : la
+normalisation par la somme des fenêtres fait son travail.
+
+**Le coût :** ~11 s pour une minute de stéréo, écriture du fichier comprise.
+Une instru de trois minutes demande donc une demi-minute.
+
+**La limite, franchement :** WSOLA sur de la musique polyphonique se tient bien
+jusqu'à quatre ou cinq demi-tons. Au-delà, la matière se dédouble sur les
+attaques — c'est le procédé qui s'entend, et c'est dit dans la fenêtre.
+
 ### 6.8 — Le reste du confort
 
 Normalisation, gain, fondu enchaîné, clic calé sur le bpm de la chanson,

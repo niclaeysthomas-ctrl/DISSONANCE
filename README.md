@@ -81,6 +81,8 @@ personne n'ait besoin de passer par GitHub.
   l'original.
 - **Grille des mesures** au tempo de la chanson, avec aimantation et métronome :
   on choisit « 2 mesures », pas « 5,1 s ».
+- **Transposition** : une instru dans la mauvaise tonalité se remonte ou se
+  descend de douze demi-tons, **sans que la durée bouge**.
 - **Mixage** : toutes les voies en un seul fichier, volumes, panoramiques,
   muets et solos compris — et il prévient plutôt que de corriger en douce.
 - **Sorties compressées** : ~11 fois plus légères qu'un WAV, au prix d'un
@@ -148,6 +150,15 @@ fichier audio, jouable partout dans l'app ; un **projet** est un arrangement ;
 et **Enregistrer** est le pont entre les deux. Un montage ne s'écrit jamais sur
 la piste elle-même — sinon le lecteur du bas, celui qui sert en cave, jouerait
 une autre version que le studio.
+
+**Une instru dans la mauvaise tonalité ?** Menu de la voie → **Transposer…**,
+puis − ou + par demi-ton. La hauteur bouge, **la durée ne bouge pas** — donc tes
+coupes, tes décalages et tes passages de prises restent valables. Une nouvelle
+piste est créée et la voie bascule dessus ; l'originale reste dans la chanson.
+
+Compte une dizaine de secondes par minute de son. Et sache que le procédé se
+tient bien jusqu'à quatre ou cinq demi-tons : au-delà, la matière se dédouble un
+peu sur les attaques.
 
 Le menu **⋯** du studio sert à sortir le travail : **Mixer toutes les voies en
 une piste** rend l'ensemble en un seul fichier — volumes, panoramiques, muets et

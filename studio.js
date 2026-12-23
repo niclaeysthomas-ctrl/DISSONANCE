@@ -117,6 +117,118 @@
     return new Blob([ab], { type: 'audio/wav' });
   }
 
+  /* ------------------------------------------------------- la transposition
+
+     Changer la hauteur sans changer la durée, pour qu'une instru trouvée dans
+     la mauvaise tonalité tombe enfin sur la bonne.
+
+     Le principe tient en deux temps : on ÉTIRE le son d'un facteur p sans
+     toucher à sa hauteur, puis on le relit p fois plus vite. La durée revient
+     à l'identique et la hauteur a été multipliée par p. Le second temps est
+     confié au moteur audio (`playbackRate`), qui rééchantillonne mieux que ce
+     qu'on écrirait ici ; le premier est l'algorithme ci-dessous.
+
+     WSOLA : on découpe en fenêtres qui se recouvrent de moitié, et pour chaque
+     fenêtre on cherche, dans une petite tolérance, l'endroit qui RESSEMBLE le
+     plus à ce qu'on vient d'écrire. C'est cette recherche de ressemblance qui
+     évite les clics : sans elle, on recollerait des morceaux d'onde en
+     opposition de phase. */
+
+  var FEN = 2048;               // fenêtre d'analyse (~46 ms à 44,1 kHz)
+  var TOL = 512;                // tolérance de recherche, de part et d'autre
+
+  /** Le décalage, autour de `centre`, qui fait le mieux ressembler le signal
+      à `ref`. Recherche grossière au pas de 4, puis affinage. */
+  function meilleurDecalage(x, ref, centre, L) {
+    function score(p) {
+      var s = 0;
+      for (var i = 0; i < L; i += 4) s += x[p + i] * ref[i];
+      return s;
+    }
+    var best = -Infinity, d0 = 0, d;
+    for (d = -TOL; d <= TOL; d += 4) {
+      var p = centre + d;
+      if (p < 0 || p + L >= x.length) continue;
+      var v = score(p);
+      if (v > best) { best = v; d0 = d; }
+    }
+    for (d = d0 - 3; d <= d0 + 3; d++) {
+      var p2 = centre + d;
+      if (p2 < 0 || p2 + L >= x.length) continue;
+      var v2 = score(p2);
+      if (v2 > best) { best = v2; d0 = d; }
+    }
+    return d0;
+  }
+
+  /** Étire un canal d'un facteur alpha, hauteur inchangée. */
+  function etirerCanal(x, alpha) {
+    var Hs = FEN >> 1;                             // saut de synthèse
+    var Ha = Math.max(1, Math.round(Hs / alpha));  // saut d'analyse
+    var n = Math.ceil(x.length * alpha) + FEN;
+    var y = new Float32Array(n);
+    var poids = new Float32Array(n);
+    var fen = new Float32Array(FEN);
+    for (var i = 0; i < FEN; i++) fen[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (FEN - 1));
+
+    var ref = new Float32Array(Hs);
+    var posA = 0, posS = 0, premiere = true;
+    while (posA + FEN + TOL < x.length && posS + FEN < n) {
+      var d = premiere ? 0 : meilleurDecalage(x, ref, posA, Hs);
+      premiere = false;
+      var p = posA + d;
+      if (p < 0) p = 0;
+      for (var k = 0; k < FEN; k++) {
+        y[posS + k] += x[p + k] * fen[k];
+        poids[posS + k] += fen[k];
+      }
+      // Ce qu'on attend au prochain recouvrement : la suite immédiate du
+      // morceau qu'on vient de poser.
+      for (var r = 0; r < Hs; r++) ref[r] = x[p + Hs + r] || 0;
+      posA += Ha;
+      posS += Hs;
+    }
+    // La somme des fenêtres de Hann à recouvrement de moitié vaut 1, sauf aux
+    // bords : on divise par le poids réel pour ne pas creuser le début.
+    for (var j = 0; j < n; j++) if (poids[j] > 0.001) y[j] /= poids[j];
+    return { data: y, longueur: Math.min(n, Math.round(x.length * alpha)) };
+  }
+
+  /** Transpose un tampon de `demiTons`, à durée constante. Rend la main entre
+      les canaux pour que l'écran ne se fige pas. */
+  function transposer(buf, demiTons, surAvancement) {
+    var p = Math.pow(2, demiTons / 12);
+    var nc = buf.numberOfChannels, sr = buf.sampleRate;
+    var canaux = [];
+    return new Promise(function (res, rej) {
+      var c = 0;
+      function suite() {
+        if (c >= nc) { res(canaux); return; }
+        try {
+          canaux.push(etirerCanal(buf.getChannelData(c), p));
+        } catch (e) { rej(e); return; }
+        c++;
+        if (surAvancement) surAvancement(c / nc * 0.8);
+        setTimeout(suite, 0);
+      }
+      suite();
+    }).then(function (sorties) {
+      // Le tampon étiré, puis relu p fois plus vite : la durée revient, la
+      // hauteur a bougé.
+      var long = sorties[0].longueur;
+      var etire = S.ctx.createBuffer(nc, long, sr);
+      for (var k = 0; k < nc; k++) etire.getChannelData(k).set(sorties[k].data.subarray(0, long));
+      var oc = new OfflineAudioContext(nc, buf.length, sr);
+      var src = oc.createBufferSource();
+      src.buffer = etire;
+      src.playbackRate.value = p;
+      src.connect(oc.destination);
+      src.start();
+      if (surAvancement) surAvancement(0.9);
+      return rendreHorsLigne(oc);
+    });
+  }
+
   /* ------------------------------------------------------------- la sortie
 
      Un WAV pèse ~10,6 Mo la minute ; une maquette de trois minutes mange 32 Mo
@@ -1662,6 +1774,7 @@
       '<p class="mt">' + esc(v.nom) + '</p>' +
       '<button data-m="caler">Caler le début sur la tête de lecture</button>' +
       '<button data-m="doubler">Dupliquer la voie</button>' +
+      '<button data-m="transposer">Transposer…</button>' +
       '<button data-m="zero">Remettre au début</button>' +
       '<button data-m="retirer" class="danger">Retirer du studio</button>' +
       '<button data-m="" class="annuler">Annuler</button></div>';
@@ -1674,6 +1787,7 @@
         fermerF();
         if (a === 'caler') decaler(v, S.tete - v.offset);
         else if (a === 'doubler') doublerVoie(v);
+        else if (a === 'transposer') feuilleTransposer(v);
         else if (a === 'zero') decaler(v, -v.offset);
         else if (a === 'retirer') retirerVoie(v);
       };
@@ -1703,6 +1817,91 @@
     majGains();
     recadrer(true);
     toast('Voie dupliquée — elle ne prend pas de mémoire en plus.');
+  }
+
+  function feuilleTransposer(v) {
+    var n = 0;
+    var f = document.createElement('div');
+    f.className = 'feuille';
+    f.innerHTML = '<div class="voile"></div><div class="menu fiche" style="text-align:left">' +
+      '<p class="mt">Transposer « ' + esc(v.nom) + ' »</p>' +
+      '<p class="enr-txt">Change la hauteur <b>sans toucher à la durée</b> : une instru ' +
+      'trouvée dans la mauvaise tonalité tombe enfin sur la tienne. Un demi-ton par cran, ' +
+      'douze pour une octave.</p>' +
+      '<div class="tr-rangee">' +
+      '<button class="b" data-t="moins">−</button>' +
+      '<b id="tr-val">0 demi-ton</b>' +
+      '<button class="b" data-t="plus">+</button>' +
+      '</div>' +
+      '<p class="enr-txt" id="tr-note">Au-delà de cinq demi-tons, le procédé s’entend : ' +
+      'la matière se dédouble légèrement sur les attaques. En deçà, c’est propre.</p>' +
+      '<p class="enr-txt">Une <b>nouvelle piste</b> est créée et la voie bascule dessus. ' +
+      'L’originale reste dans la chanson.</p>' +
+      '<button class="b primaire" data-t="go">Transposer</button>' +
+      '<button class="annuler" data-t="">Annuler</button></div>';
+    document.body.appendChild(f);
+    var fermerF = function () { f.remove(); };
+    f.querySelector('.voile').onclick = fermerF;
+    function maj() {
+      var z = f.querySelector('#tr-val');
+      // Le vrai signe moins, pas le trait d'union du clavier.
+      z.textContent = (n > 0 ? '+' : (n < 0 ? '−' : '')) + Math.abs(n) +
+        ' demi-ton' + (Math.abs(n) > 1 ? 's' : '') +
+        (n ? ' · ×' + Math.pow(2, n / 12).toFixed(3).replace('.', ',') : '');
+      f.querySelector('[data-t="go"]').disabled = !n;
+    }
+    maj();
+    f.querySelectorAll('[data-t]').forEach(function (b) {
+      b.onclick = function () {
+        var a = b.dataset.t;
+        if (a === 'moins') { n = Math.max(-12, n - 1); maj(); }
+        else if (a === 'plus') { n = Math.min(12, n + 1); maj(); }
+        else if (a === 'go') { fermerF(); lancerTransposition(v, n); }
+        else fermerF();
+      };
+    });
+  }
+
+  function lancerTransposition(v, demiTons) {
+    if (!demiTons) return;
+    if (typeof OfflineAudioContext === 'undefined') {
+      toast('Transposition impossible sur ce navigateur.');
+      return;
+    }
+    arreterLecture();
+    etat('Transposition… 0 %');
+    var base = (v.nom || 'piste').replace(/\s*\([+−-]?\d+ demi-tons?\)\s*$/i, '');
+    var nom = base + ' (' + (demiTons > 0 ? '+' : '−') + Math.abs(demiTons) + ' demi-ton' +
+      (Math.abs(demiTons) > 1 ? 's' : '') + ')';
+    transposer(v.source, demiTons, function (p) {
+      etat('Transposition… ' + Math.round(p * 100) + ' %');
+    }).then(function (buf) {
+      etat('Enregistrement…');
+      return fabriquerFichier(buf).then(function (f) {
+        return P.ajouter({
+          id: K.uid(), chansonId: S.chanson.id, nom: nom,
+          etiquette: v.piste.etiquette || 'maquette',
+          mime: f.blob.type || 'audio/wav', taille: f.blob.size, duree: buf.duration,
+          date: Date.now(), blob: f.blob, reperes: [], venuDe: v.piste.id
+        }).then(function (piste) {
+          etat('');
+          // La durée n'a pas bougé, donc le montage, les décalages et les
+          // passages de prises restent valables tels quels.
+          v.piste = piste;
+          v.nom = nom;
+          v.source = buf;
+          v.pics = resumer(buf);
+          v.enregistre = true;
+          if (S.apres) S.apres();
+          recadrer(true);
+          toast(nom + ' — ' + P.mmss(buf.duration) + ', ' + P.poids(f.blob.size) +
+            '. L’originale reste dans la chanson.');
+        });
+      });
+    }).catch(function () {
+      etat('');
+      toast('La transposition n’a pas pu aboutir.');
+    });
   }
 
   function majEtatsBoutons() {

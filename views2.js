@@ -735,6 +735,10 @@
       'le passage, <i>Garder</i> pour ne garder que lui, les <i>fondus</i> pour entrer ou ' +
       'sortir du silence — et ↶ pour tout défaire. <i>Extraire</i> sort le passage choisi, ' +
       '<i>Enregistrer</i> sort le montage entier. L’originale n’est jamais touchée.</li>' +
+      '<li><b>Mauvaise tonalité ?</b> Menu d’une voie → <i>Transposer…</i>, puis − ou + par ' +
+      'demi-ton. La hauteur bouge, <b>la durée ne bouge pas</b> : tes coupes et tes décalages ' +
+      'restent valables. Compte une dizaine de secondes par minute de son, et reste sous ' +
+      'cinq demi-tons si tu veux que ça ne s’entende pas.</li>' +
       '<li><b>Le poids</b> : ce qui sort du studio est compressé — environ 1 Mo la minute au ' +
       'lieu de 10. En échange l’encodeur tourne <b>en temps réel</b> : trois minutes de ' +
       'maquette demandent trois minutes, page ouverte. ⚙ permet de revenir au WAV, immédiat ' +

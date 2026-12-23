@@ -840,6 +840,12 @@ body.scene .ch { font-size: .76em; }
 .st-barre .b.st-enr.actif { background: var(--rouge); border-color: var(--rouge); color: #fff; }
 .studio.enr .voie-scene { outline: 1px solid var(--rouge); outline-offset: 2px; border-radius: 7px; }
 .coche-l { display: flex; align-items: center; gap: 8px; font-size: 13.5px; margin: 10px 2px; }
+.tr-rangee { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 12px 0; }
+.tr-rangee .b {
+  cursor: pointer; border: 1px solid var(--trait); background: var(--fond-2);
+  color: inherit; border-radius: 8px; padding: 8px 18px; font-size: 18px;
+}
+.tr-rangee b { font-size: 15px; min-width: 190px; text-align: center; }
 .studio.calage .voie-calque { cursor: grab; }
 .studio.calage .voie-calque:active { cursor: grabbing; }
 
