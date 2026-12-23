@@ -194,6 +194,31 @@
     return { data: y, longueur: Math.min(n, Math.round(x.length * alpha)) };
   }
 
+  /** Étire un tampon d'un facteur alpha : la DURÉE change, la hauteur non.
+      C'est le même WSOLA que la transposition, sans le second temps — on ne
+      relit pas plus vite, donc la hauteur reste où elle est. */
+  function etirerTemps(buf, alpha, surAvancement) {
+    var nc = buf.numberOfChannels, sr = buf.sampleRate;
+    var canaux = [];
+    return new Promise(function (res, rej) {
+      var c = 0;
+      function suite() {
+        if (c >= nc) { res(canaux); return; }
+        try { canaux.push(etirerCanal(buf.getChannelData(c), alpha)); }
+        catch (e) { rej(e); return; }
+        c++;
+        if (surAvancement) surAvancement(c / nc);
+        setTimeout(suite, 0);
+      }
+      suite();
+    }).then(function (sorties) {
+      var long = sorties[0].longueur;
+      var out = S.ctx.createBuffer(nc, long, sr);
+      for (var k = 0; k < nc; k++) out.getChannelData(k).set(sorties[k].data.subarray(0, long));
+      return out;
+    });
+  }
+
   /** Transpose un tampon de `demiTons`, à durée constante. Rend la main entre
       les canaux pour que l'écran ne se fige pas. */
   function transposer(buf, demiTons, surAvancement) {
@@ -1775,6 +1800,7 @@
       '<button data-m="caler">Caler le début sur la tête de lecture</button>' +
       '<button data-m="doubler">Dupliquer la voie</button>' +
       '<button data-m="transposer">Transposer…</button>' +
+      '<button data-m="tempo">Caler le tempo…</button>' +
       '<button data-m="zero">Remettre au début</button>' +
       '<button data-m="retirer" class="danger">Retirer du studio</button>' +
       '<button data-m="" class="annuler">Annuler</button></div>';
@@ -1788,6 +1814,7 @@
         if (a === 'caler') decaler(v, S.tete - v.offset);
         else if (a === 'doubler') doublerVoie(v);
         else if (a === 'transposer') feuilleTransposer(v);
+        else if (a === 'tempo') feuilleTempo(v);
         else if (a === 'zero') decaler(v, -v.offset);
         else if (a === 'retirer') retirerVoie(v);
       };
@@ -1859,6 +1886,135 @@
         else if (a === 'go') { fermerF(); lancerTransposition(v, n); }
         else fermerF();
       };
+    });
+  }
+
+  /** Caler le tempo d'une voie. Deux façons de dire de combien étirer, et la
+      première est la bonne quand on fait de la musique : on choisit un passage
+      sur l'onde et on dit combien de mesures il fait. */
+  function feuilleTempo(v) {
+    var sel = selLocale(v);
+    var mesures = 4, bpmSource = '', alphaManuel = null;
+    var dureeMesure = S.grille.on ? pasTemps() * S.grille.temps : 0;
+
+    function alpha() {
+      if (alphaManuel !== null) return alphaManuel;
+      if (sel && dureeMesure) return (mesures * dureeMesure) / (sel[1] - sel[0]);
+      var n = parseFloat(bpmSource);
+      if (n >= 20 && n <= 300 && S.grille.on) return n / S.grille.bpm;
+      return 1;
+    }
+
+    var f = document.createElement('div');
+    f.className = 'feuille';
+    f.innerHTML = '<div class="voile"></div><div class="menu fiche" style="text-align:left">' +
+      '<p class="mt">Caler le tempo de « ' + esc(v.nom) + ' »</p>' +
+      '<p class="enr-txt">Change la <b>durée</b> sans toucher à la hauteur, pour qu’une instru ' +
+      'enregistrée à un autre tempo tombe sur ta grille.</p>' +
+      (!S.grille.on
+        ? '<p class="enr-txt">⚠ Allume d’abord la <b>grille</b> : c’est elle qui dit quel tempo viser.</p>'
+        : (sel
+          ? '<div class="tr-rangee">' +
+            '<button class="b" data-e="moins">−</button>' +
+            '<b id="tp-val"></b>' +
+            '<button class="b" data-e="plus">+</button>' +
+            '</div>' +
+            '<p class="enr-txt">Le passage choisi dure <b>' + (sel[1] - sel[0]).toFixed(2).replace('.', ',') +
+            ' s</b>. Dis combien de mesures il devrait faire, et tout se cale dessus.</p>'
+          : '<label class="champ"><span>Tempo de cette voie (bpm)</span>' +
+            '<input type="number" id="tp-bpm" min="20" max="300" step="1" placeholder="92"></label>' +
+            '<p class="enr-txt">La grille est à <b>' + S.grille.bpm + ' bpm</b>. Pour viser plus juste, ' +
+            'choisis plutôt un passage sur l’onde et dis combien de mesures il fait.</p>')) +
+      '<p class="enr-txt" id="tp-res"></p>' +
+      '<p class="enr-txt">Une <b>nouvelle piste</b> est créée et la voie bascule dessus, avec son ' +
+      'montage recalculé. L’originale reste dans la chanson.</p>' +
+      '<button class="b primaire" data-e="go">Étirer</button>' +
+      '<button class="annuler" data-e="">Annuler</button></div>';
+    document.body.appendChild(f);
+    var fermerF = function () { f.remove(); };
+    f.querySelector('.voile').onclick = fermerF;
+
+    function maj() {
+      var a = alpha();
+      var val = f.querySelector('#tp-val');
+      if (val) val.textContent = mesures + ' mesure' + (mesures > 1 ? 's' : '');
+      var res = f.querySelector('#tp-res');
+      var d = dureeVoie(v) * a;
+      var ecart = Math.round((a - 1) * 100);
+      res.innerHTML = (Math.abs(a - 1) < 0.0005)
+        ? 'Rien à changer.'
+        : 'Facteur <b>×' + a.toFixed(4).replace('.', ',') + '</b> · la voie passerait de ' +
+          P.mmss(dureeVoie(v)) + ' à <b>' + P.mmss(d) + '</b>' +
+          (Math.abs(ecart) > 25 ? '<br>⚠ ' + Math.abs(ecart) + ' % d’écart : au-delà de 25 % le procédé s’entend.' : '');
+      f.querySelector('[data-e="go"]').disabled = !S.grille.on || Math.abs(a - 1) < 0.0005 || a < 0.5 || a > 2;
+    }
+
+    var champ = f.querySelector('#tp-bpm');
+    if (champ) champ.oninput = function () { bpmSource = this.value; maj(); };
+    f.querySelectorAll('[data-e]').forEach(function (b) {
+      b.onclick = function () {
+        var a = b.dataset.e;
+        if (a === 'moins') { mesures = Math.max(1, mesures - 1); maj(); }
+        else if (a === 'plus') { mesures = Math.min(64, mesures + 1); maj(); }
+        else if (a === 'go') { fermerF(); lancerEtirement(v, alpha()); }
+        else fermerF();
+      };
+    });
+    maj();
+  }
+
+  function lancerEtirement(v, a) {
+    if (!a || Math.abs(a - 1) < 0.0005) return;
+    arreterLecture();
+    etat('Étirement… 0 %');
+    var base = (v.nom || 'piste').replace(/\s*\(tempo [^)]*\)\s*$/i, '');
+    var nom = base + ' (tempo ×' + a.toFixed(3).replace('.', ',') + ')';
+    etirerTemps(v.source, a, function (p) {
+      etat('Étirement… ' + Math.round(p * 90) + ' %');
+    }).then(function (buf) {
+      etat('Enregistrement…');
+      return fabriquerFichier(buf).then(function (f) {
+        return P.ajouter({
+          id: K.uid(), chansonId: S.chanson.id, nom: nom,
+          etiquette: v.piste.etiquette || 'maquette',
+          mime: f.blob.type || 'audio/wav', taille: f.blob.size, duree: buf.duration,
+          // Les repères suivent l'étirement, sinon ils pointeraient à côté.
+          date: Date.now(), blob: f.blob, venuDe: v.piste.id,
+          reperes: (v.piste.reperes || []).map(function (r) {
+            return { t: r.t * a, nom: r.nom };
+          })
+        }).then(function (piste) {
+          etat('');
+          // La durée change : tout ce qui pointe DANS la source doit suivre.
+          var fin = buf.duration;
+          v.montage = v.montage.map(function (g) {
+            return {
+              d: Math.max(0, Math.min(fin, g.d * a)),
+              f: Math.max(0, Math.min(fin, g.f * a)),
+              fin: g.fin, fout: g.fout
+            };
+          }).filter(function (g) { return g.f - g.d > 0.0005; });
+          if (!v.montage.length) v.montage = [{ d: 0, f: fin, fin: false, fout: false }];
+          if (v.prises) {
+            v.prises = {
+              n: v.prises.n, L: v.prises.L * a, choix: v.prises.choix,
+              debut: v.prises.debut.map(function (x) { return x * a; })
+            };
+          }
+          v.piste = piste;
+          v.nom = nom;
+          v.source = buf;
+          v.pics = resumer(buf);
+          v.enregistre = true;
+          if (S.apres) S.apres();
+          recadrer(false);
+          toast(nom + ' — ' + P.mmss(buf.duration) + ', ' + P.poids(f.blob.size) +
+            '. L’originale reste dans la chanson.');
+        });
+      });
+    }).catch(function () {
+      etat('');
+      toast('L’étirement n’a pas pu aboutir.');
     });
   }
 

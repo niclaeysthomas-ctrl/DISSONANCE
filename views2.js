@@ -739,6 +739,9 @@
       'demi-ton. La hauteur bouge, <b>la durée ne bouge pas</b> : tes coupes et tes décalages ' +
       'restent valables. Compte une dizaine de secondes par minute de son, et reste sous ' +
       'cinq demi-tons si tu veux que ça ne s’entende pas.</li>' +
+      '<li><b>Pas le bon tempo ?</b> Menu d’une voie → <i>Caler le tempo…</i>. Choisis un ' +
+      'passage sur l’onde et dis combien de mesures il devrait faire : la durée se cale sur ' +
+      'ta grille, la hauteur ne bouge pas, et tes coupes suivent.</li>' +
       '<li><b>Le poids</b> : ce qui sort du studio est compressé — environ 1 Mo la minute au ' +
       'lieu de 10. En échange l’encodeur tourne <b>en temps réel</b> : trois minutes de ' +
       'maquette demandent trois minutes, page ouverte. ⚙ permet de revenir au WAV, immédiat ' +

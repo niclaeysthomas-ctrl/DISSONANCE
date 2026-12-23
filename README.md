@@ -83,6 +83,8 @@ personne n'ait besoin de passer par GitHub.
   on choisit « 2 mesures », pas « 5,1 s ».
 - **Transposition** : une instru dans la mauvaise tonalité se remonte ou se
   descend de douze demi-tons, **sans que la durée bouge**.
+- **Calage du tempo** : on choisit un passage, on dit combien de mesures il
+  devrait faire, et l'instru se cale — **sans que la hauteur bouge**.
 - **Mixage** : toutes les voies en un seul fichier, volumes, panoramiques,
   muets et solos compris — et il prévient plutôt que de corriger en douce.
 - **Sorties compressées** : ~11 fois plus légères qu'un WAV, au prix d'un
@@ -155,6 +157,11 @@ une autre version que le studio.
 puis − ou + par demi-ton. La hauteur bouge, **la durée ne bouge pas** — donc tes
 coupes, tes décalages et tes passages de prises restent valables. Une nouvelle
 piste est créée et la voie bascule dessus ; l'originale reste dans la chanson.
+
+**Pas le bon tempo ?** Menu de la voie → **Caler le tempo…**. Choisis un passage
+sur l'onde, dis combien de mesures il devrait faire, et tout se cale — la durée
+change, la hauteur non. Tes coupes, tes repères et tes passages de prises
+suivent automatiquement.
 
 Compte une dizaine de secondes par minute de son. Et sache que le procédé se
 tient bien jusqu'à quatre ou cinq demi-tons : au-delà, la matière se dédouble un

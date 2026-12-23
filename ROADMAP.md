@@ -451,6 +451,34 @@ Une instru de trois minutes demande donc une demi-minute.
 jusqu'à quatre ou cinq demi-tons. Au-delà, la matière se dédouble sur les
 attaques — c'est le procédé qui s'entend, et c'est dit dans la fenêtre.
 
+### ✅ 6.7d — Le calage du tempo
+
+*En ligne.* **Caler le tempo…** dans le menu d'une voie : changer la **durée**
+sans toucher à la hauteur, pour qu'une instru enregistrée à un autre tempo
+tombe sur la grille. C'est le même WSOLA que la transposition, sans le second
+temps — on ne relit pas plus vite, donc la hauteur reste où elle est.
+
+**L'interface est le vrai sujet.** Demander « étire de 0,958 » n'a aucun sens
+pour un musicien. Deux façons de le dire :
+
+1. **Par la sélection**, la bonne : on choisit un passage sur l'onde et on dit
+   **combien de mesures il devrait faire**. Le facteur se déduit de la grille.
+2. **Par les bpm**, quand on les connaît : « cette voie est à 92, la grille est
+   à 96 ».
+
+La fenêtre refuse tant que la grille est éteinte — c'est elle qui dit quel
+tempo viser.
+
+**Ce qui doit suivre quand la durée change**, et qui suit : les temps du
+montage, les bornes des passages de prises, et les repères de la piste. Le
+décalage de la voie, lui, ne bouge pas — c'est une position sur la ligne de
+temps, pas dans la source.
+
+**Mesuré :** sinus de 6,000 s à 219,67 Hz, passage de 2,000 s déclaré comme
+1 mesure à 96 bpm. Obtenu : facteur **×1,2500**, durée **7,500 s**, hauteur
+**220,00 Hz — inchangée**, repère déplacé de 2,000 à **2,500 s**, et la coupe
+faite avant l'étirement toujours en place, mise à l'échelle.
+
 ### 6.8 — Le reste du confort
 
 Normalisation, gain, fondu enchaîné, clic calé sur le bpm de la chanson,
