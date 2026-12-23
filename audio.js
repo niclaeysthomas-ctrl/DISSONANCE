@@ -5,23 +5,67 @@
 
   var BASE = 'dissonance-audio';
   var MAGASIN = 'pistes';
+  var PROJETS = 'projets';
   var dbp = null;
 
   function db() {
     if (dbp) return dbp;
     dbp = new Promise(function (res, rej) {
-      var r = indexedDB.open(BASE, 1);
+      // Version 2 : ajout du magasin des projets de studio. La montée de
+      // version ne CRÉE que ce qui manque — les prises déjà là ne sont jamais
+      // touchées, c'est tout ce qui compte ici.
+      var r = indexedDB.open(BASE, 2);
       r.onupgradeneeded = function (e) {
         var d = e.target.result;
         if (!d.objectStoreNames.contains(MAGASIN)) {
           var m = d.createObjectStore(MAGASIN, { keyPath: 'id' });
           m.createIndex('chanson', 'chansonId', { unique: false });
         }
+        if (!d.objectStoreNames.contains(PROJETS)) {
+          d.createObjectStore(PROJETS, { keyPath: 'chansonId' });
+        }
       };
       r.onsuccess = function () { res(r.result); };
       r.onerror = function () { rej(r.error); };
     });
     return dbp;
+  }
+
+  /* ---------------------------------------------------------- les projets
+
+     Un projet de studio, c'est l'arrangement : quelles voies, quels montages,
+     quels décalages, quelle console. Que des nombres et des renvois vers les
+     pistes — quelques kilo-octets, jamais d'audio en double. */
+
+  function txProjets(mode, fn) {
+    return db().then(function (d) {
+      return new Promise(function (res, rej) {
+        var t = d.transaction(PROJETS, mode);
+        var m = t.objectStore(PROJETS);
+        var sortie;
+        try { sortie = fn(m); } catch (e) { rej(e); return; }
+        // Une requête IndexedDB porte toujours un champ `result`, même vide :
+        // c'est ce qui distingue « rien trouvé » de « rien demandé ». Tester
+        // `result !== undefined` ferait passer une absence pour une présence.
+        t.oncomplete = function () {
+          res(sortie && typeof sortie === 'object' && 'result' in sortie ? sortie.result : sortie);
+        };
+        t.onerror = function () { rej(t.error); };
+        t.onabort = function () { rej(t.error); };
+      });
+    });
+  }
+
+  function lireProjet(chansonId) {
+    return txProjets('readonly', function (m) { return m.get(chansonId); });
+  }
+
+  function ecrireProjet(projet) {
+    return txProjets('readwrite', function (m) { m.put(projet); }).then(function () { return projet; });
+  }
+
+  function effacerProjet(chansonId) {
+    return txProjets('readwrite', function (m) { m.delete(chansonId); });
   }
 
   function tx(mode, fn) {
@@ -31,7 +75,12 @@
         var m = t.objectStore(MAGASIN);
         var sortie;
         try { sortie = fn(m); } catch (e) { rej(e); return; }
-        t.oncomplete = function () { res(sortie && sortie.result !== undefined ? sortie.result : sortie); };
+        // Une requête IndexedDB porte toujours un champ `result`, même vide :
+        // c'est ce qui distingue « rien trouvé » de « rien demandé ». Tester
+        // `result !== undefined` ferait passer une absence pour une présence.
+        t.oncomplete = function () {
+          res(sortie && typeof sortie === 'object' && 'result' in sortie ? sortie.result : sortie);
+        };
         t.onerror = function () { rej(t.error); };
         t.onabort = function () { rej(t.error); };
       });
@@ -250,6 +299,7 @@
     supprimer: supprimer, maj: maj, comptes: comptes, poidsTotal: poidsTotal,
     Enregistreur: Enregistreur, possible: possible, formatDispo: formatDispo,
     extension: extension, mmss: mmss, poids: poids, dureeDe: dureeDe,
+    lireProjet: lireProjet, ecrireProjet: ecrireProjet, effacerProjet: effacerProjet,
     ETIQUETTES: ETIQUETTES
   };
 })();

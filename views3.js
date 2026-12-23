@@ -217,8 +217,10 @@
       '<div class="rangee">' +
       '<button class="b" data-p="enr">🎙 Enregistrer</button>' +
       '<button class="b" data-p="imp">+ Importer un fichier</button>' +
+      '<button class="b" data-p="studio">🎛 Studio</button>' +
       '<input type="file" id="fich-audio" accept="audio/*" multiple hidden>' +
       '</div>' +
+      '<p class="projet-l" id="projet-l" hidden></p>' +
       '<div id="liste-pistes"><p class="indic">…</p></div>' +
       '</section>';
   };
@@ -236,6 +238,21 @@
     };
     var fich = document.getElementById('fich-audio');
     zone.querySelector('[data-p="imp"]').onclick = function () { fich.click(); };
+    zone.querySelector('[data-p="studio"]').onclick = function () {
+      if (!window.Studio || !Studio.possible()) { toast('Le studio n’est pas disponible sur ce navigateur.'); return; }
+      P.lireProjet(chanson.id).catch(function () { return null; }).then(function (projet) {
+        if (projet && projet.voies && projet.voies.length) {
+          Studio.ouvrir(null, chanson, parties, function () { UI.rafraichir(chanson, parties); });
+          return;
+        }
+        P.lister(chanson.id).then(function (l) {
+          var utile = l.filter(function (p) { return !p.distante; })[0];
+          if (!utile) { toast('Enregistre ou dépose d’abord une piste.'); return; }
+          Studio.ouvrir(utile, chanson, parties, function () { UI.rafraichir(chanson, parties); });
+        });
+      });
+    };
+    majProjet(chanson);
     fich.onchange = function () { importer(chanson, fich.files, parties); fich.value = ''; };
 
     // Déposer un fichier sur le panneau : le geste naturel quand l'instru vient
@@ -267,9 +284,26 @@
     UI.rafraichir(chanson, parties);
   };
 
+  /** Le résumé du projet de studio, sous les boutons : sans ça, un
+      arrangement gardé est invisible et on croit l'avoir perdu. */
+  function majProjet(chanson) {
+    var z = document.getElementById('projet-l');
+    if (!z) return;
+    P.lireProjet(chanson.id).catch(function () { return null; }).then(function (projet) {
+      if (!projet || !projet.voies || !projet.voies.length) { z.hidden = true; return; }
+      var n = projet.voies.length;
+      var montees = projet.voies.filter(function (v) { return v.monte; }).length;
+      z.hidden = false;
+      z.innerHTML = '🎛 Projet de studio : <b>' + n + ' voie' + (n > 1 ? 's' : '') + '</b>' +
+        (montees ? ' · ' + montees + ' montée' + (montees > 1 ? 's' : '') : '') +
+        ' <span class="m">· gardé le ' + esc(K.dateFr(projet.maj)) + '</span>';
+    });
+  }
+
   UI.rafraichir = function (chanson, parties) {
     var zone = document.getElementById('liste-pistes');
     if (!zone) return;
+    majProjet(chanson);
     P.lister(chanson.id).then(function (liste) {
       UI.comptes[chanson.id] = liste.length;
       var ref = chanson.reference;

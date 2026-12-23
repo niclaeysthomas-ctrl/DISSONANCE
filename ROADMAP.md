@@ -305,13 +305,55 @@ volume d'origine** : les curseurs de la console servent à s'écouter, pas à
 graver un niveau. Sinon, rejouer le fichier obtenu avec le même curseur
 l'atténuerait deux fois. C'est le mixage (6.6) qui prendra les faders en compte.
 
-### 6.6 — Le mixage et l'export
+### ✅ 6.6 — Le projet qui se rouvre
+
+*En ligne.* Jusqu'ici l'arrangement mourait avec la séance : on pouvait monter
+cinq passages, fermer, et tout perdre. C'était le dernier gros manque.
+
+**La décision, d'abord.** Un montage ne va PAS sur la piste. Le ranger là
+donnerait deux vérités pour un même morceau, puisque le lecteur du bas, lui,
+jouerait toujours le fichier d'origine — et c'est ce lecteur qui sert en cave.
+Donc trois objets distincts, et c'est tout :
+
+| | |
+|---|---|
+| une **piste** | un fichier audio, jouable partout dans l'app |
+| un **projet** | un arrangement : voies, montages, décalages, console, grille |
+| **Enregistrer** | le pont : le projet produit une piste |
+
+- **Une chanson a au plus un projet.** Ouvrir le studio le rouvre ; si on y
+  entre par une piste qui n'y est pas, elle est ajoutée comme voie.
+- **Rien à enregistrer à la main** : chaque changement part tout seul, un peu
+  plus tard pour ne pas écrire dix fois pendant un glissement. La confirmation
+  de fermeture a donc disparu — elle n'avait plus rien de vrai.
+- Le panneau des pistes affiche le résumé (**🎛 Projet de studio : 2 voies ·
+  1 montée**) et un bouton **Studio** qui ouvre sans passer par une piste.
+- **Repartir de zéro** efface l'arrangement ; les pistes restent.
+- Une piste supprimée entre-temps est **signalée**, pas devinée : le reste du
+  projet s'ouvre et un message dit combien de voies manquent.
+
+Ce qui est stocké n'est que des nombres et des renvois vers les pistes —
+quelques kilo-octets, jamais d'audio en double — dans un nouveau magasin
+IndexedDB à côté des prises.
+
+**La migration.** La base passe en version 2. Éprouvée sur une vraie base v1 :
+la prise, son blob, ses repères et l'index par chanson sont intacts après la
+montée de version.
+
+**Deux défauts trouvés en chemin, et le second comptait.** Une sauvegarde
+différée pouvait réécrire le projet juste après sa suppression — le minuteur
+est maintenant coupé avant d'effacer. Surtout, l'aide d'accès à la base
+renvoyait **l'objet de requête** au lieu de `undefined` quand l'enregistrement
+n'existait pas : toute absence ressemblait à une présence. Le défaut était là
+depuis le début, sur les pistes comme sur les projets.
+
+### 6.7 — Le mixage et l'export
 
 `OfflineAudioContext` rend toutes les pistes en un seul fichier, plus vite que le
 temps réel. Export WAV (déjà écrit pour l'extraction), puis MP3 si on accepte
 d'embarquer un encodeur. Et la sauvegarde du projet en `.zip`.
 
-### 6.7 — Le reste du confort
+### 6.8 — Le reste du confort
 
 Normalisation, gain, fondu enchaîné, clic calé sur le bpm de la chanson,
 repères importés des `## Couplet` d'un coup.

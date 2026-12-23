@@ -140,6 +140,140 @@
 
   function voie() { return S.voies[S.actif] || null; }
 
+  /* ------------------------------------------------------------- le projet
+
+     Un projet, c'est l'arrangement : quelles voies, quels montages, quels
+     décalages, quelle console, quelle grille. Que des nombres et des renvois
+     vers les pistes — quelques kilo-octets, jamais d'audio en double.
+
+     Il est volontairement SÉPARÉ des pistes. Ranger un montage sur la piste
+     elle-même donnerait deux vérités pour un même morceau : le lecteur du bas,
+     lui, jouerait toujours le fichier d'origine. Une piste reste un fichier ;
+     un projet reste un arrangement ; « Enregistrer » est le pont entre les
+     deux. */
+
+  function etatProjet() {
+    return {
+      chansonId: S.chanson.id,
+      maj: Date.now(),
+      grille: {
+        on: S.grille.on, bpm: S.grille.bpm, temps: S.grille.temps,
+        origine: S.grille.origine, aimant: S.grille.aimant
+      },
+      latence: S.latence,
+      decompte: S.decompte,
+      actif: S.actif,
+      voies: S.voies.map(function (v) {
+        return {
+          pisteId: v.piste.id,
+          nom: v.nom,
+          // Deux renseignements que le montage seul ne donne pas : s'il
+          // s'écarte de la source, et s'il est déjà ressorti en piste.
+          monte: modifie(v),
+          enregistre: !!v.enregistre,
+          montage: v.montage.map(function (g) {
+            return { d: g.d, f: g.f, fin: !!g.fin, fout: !!g.fout };
+          }),
+          offset: v.offset, vol: v.vol, pan: v.pan,
+          muet: !!v.muet, solo: !!v.solo,
+          prises: v.prises ? {
+            n: v.prises.n, L: v.prises.L,
+            debut: v.prises.debut.slice(), choix: v.prises.choix
+          } : null
+        };
+      })
+    };
+  }
+
+  var minuteurProjet = 0;
+
+  /** Rien à enregistrer à la main : chaque changement part tout seul, un peu
+      plus tard pour ne pas écrire dix fois pendant un glissement. */
+  function marquerProjet() {
+    if (!S.projetPret || !S.chanson) return;
+    clearTimeout(minuteurProjet);
+    minuteurProjet = setTimeout(enregistrerProjet, 700);
+  }
+
+  /** Couper la sauvegarde automatique AVANT d'effacer : sinon un
+      enregistrement différé, parti juste avant, réécrit le projet qu'on vient
+      de supprimer. */
+  function arreterSauvegardeProjet() {
+    clearTimeout(minuteurProjet);
+    S.projetPret = false;
+  }
+
+  function enregistrerProjet() {
+    clearTimeout(minuteurProjet);
+    if (!S.projetPret || !S.chanson || !S.voies.length) return;
+    P.ecrireProjet(etatProjet()).catch(function () {
+      // On ne détruit rien et on ne se tait pas : le quota est partagé avec
+      // toutes les autres apps du domaine.
+      if (!S.projetPlaint) {
+        S.projetPlaint = true;
+        toast('Le projet n’a pas pu être gardé — espace saturé ? Sors ton travail en piste.');
+      }
+    });
+  }
+
+  /** Recharge un projet : les voies dans l'ordre, avec leurs montages. Une
+      piste effacée entre-temps est signalée, pas devinée. */
+  function chargerProjet(projet, pisteDemandee) {
+    var perdues = [];
+    return projet.voies.reduce(function (chaine, pv) {
+      return chaine.then(function () {
+        return P.obtenir(pv.pisteId).then(function (piste) {
+          if (!piste) { perdues.push(pv.nom || 'une voie'); return null; }
+          return chargerVoie(piste).then(function (v) {
+            if (pv.nom) v.nom = pv.nom;
+            if (pv.montage && pv.montage.length) v.montage = pv.montage;
+            v.offset = pv.offset || 0;
+            v.vol = typeof pv.vol === 'number' ? pv.vol : 1;
+            v.pan = typeof pv.pan === 'number' ? pv.pan : 0;
+            v.muet = !!pv.muet; v.solo = !!pv.solo;
+            if (typeof pv.enregistre === 'boolean') v.enregistre = pv.enregistre;
+            if (pv.prises) v.prises = pv.prises;
+            return v;
+          }).catch(function () { perdues.push(pv.nom || 'une voie'); return null; });
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      if (projet.grille) {
+        S.grille = {
+          on: !!projet.grille.on,
+          bpm: projet.grille.bpm || S.grille.bpm,
+          temps: projet.grille.temps || 4,
+          origine: projet.grille.origine || 0,
+          aimant: projet.grille.aimant !== false
+        };
+      }
+      if (typeof projet.latence === 'number') S.latence = projet.latence;
+      if (typeof projet.decompte === 'boolean') S.decompte = projet.decompte;
+      if (typeof projet.actif === 'number') S.actif = Math.max(0, Math.min(S.voies.length - 1, projet.actif));
+      majGains();
+      // La piste par laquelle on est entré rejoint le projet si elle n'y est pas.
+      if (!pisteDemandee) {
+        toast('Projet rouvert — ' + S.voies.length + ' voie' + (S.voies.length > 1 ? 's' : '') + '.');
+        return perdues;
+      }
+      var deja = S.voies.some(function (v) { return v.piste.id === pisteDemandee.id; });
+      if (!deja) {
+        return chargerVoie(pisteDemandee).then(function () {
+          toast('Projet rouvert, et « ' + (pisteDemandee.nom || 'la piste') + ' » ajoutée.');
+          return perdues;
+        });
+      }
+      toast('Projet rouvert — ' + S.voies.length + ' voie' + (S.voies.length > 1 ? 's' : '') + '.');
+      return perdues;
+    }).then(function (p) {
+      if (p && p.length) {
+        toast(p.length + ' voie' + (p.length > 1 ? 's' : '') +
+          ' manquante' + (p.length > 1 ? 's' : '') + ' : la piste a été supprimée depuis.');
+      }
+      if (!S.voies.length && pisteDemandee) return chargerVoie(pisteDemandee);
+    });
+  }
+
   /* ------------------------------------------------------------- la grille */
 
   function pasTemps() { return 60 / Math.max(20, Math.min(300, S.grille.bpm)); }
@@ -330,6 +464,7 @@
     majVoies();
     majInfos();
     majReperes();
+    marquerProjet();
   }
 
   /* ------------------------------------------------------------- opérations */
@@ -395,6 +530,7 @@
       if (v.gain) v.gain.gain.value = gainVoulu(v);
       if (v.pano) v.pano.pan.value = v.pan;
     });
+    marquerProjet();
   }
 
   function decaler(v, pas) {
@@ -907,15 +1043,24 @@
       if (z) z.textContent = (S.chanson.titre || 'Sans titre') + ' · ' + S.poids;
     });
 
-    chargerVoie(piste)
+    S.projetPret = false; S.projetPlaint = false;
+    P.lireProjet(chanson.id)
+      .catch(function () { return null; })
+      .then(function (projet) {
+        if (projet && projet.voies && projet.voies.length) return chargerProjet(projet, piste);
+        if (!piste) throw new Error('rien à ouvrir');
+        return chargerVoie(piste);
+      })
       .then(function () {
         etat('');
         S.vue = { debut: 0, duree: dureeTotale() };
+        majGrille();
+        S.projetPret = true;
         recadrer(false);
         boucleAffichage();
       })
       .catch(function () {
-        var webm = (piste.mime || '').indexOf('webm') !== -1 || (piste.mime || '').indexOf('ogg') !== -1;
+        var webm = !!piste && ((piste.mime || '').indexOf('webm') !== -1 || (piste.mime || '').indexOf('ogg') !== -1);
         etat(webm
           ? 'Ce navigateur ne sait pas décoder le format de cette piste (webm/opus). Exporte-la, reconvertis-la en mp3 ou m4a, et réimporte-la.'
           : 'Piste illisible sur cet appareil.');
@@ -987,7 +1132,7 @@
   function retirerVoie(v) {
     if (S.voies.length <= 1) { toast('Il faut au moins une voie dans le studio.'); return; }
     if (modifie(v) && !v.enregistre &&
-        !confirm('Le montage de « ' + v.nom + ' » n’est pas enregistré. La retirer quand même ?')) return;
+        !confirm('« ' + v.nom + ' » porte un montage qui n’est pas sorti en piste. La retirer du projet ?')) return;
     arreterLecture();
     try { v.gain.disconnect(); if (v.pano) v.pano.disconnect(); if (v.sonde) v.sonde.disconnect(); } catch (e) {}
     S.voies = S.voies.filter(function (x) { return x !== v; });
@@ -999,11 +1144,9 @@
   }
 
   function fermer(force) {
-    var enAttente = S.voies.filter(function (v) { return modifie(v) && !v.enregistre; });
-    if (!force && S.el && enAttente.length &&
-        !confirm(enAttente.length > 1
-          ? enAttente.length + ' montages ne sont pas enregistrés. Fermer quand même ?'
-          : 'Le montage de « ' + enAttente[0].nom + ' » n’est pas enregistré. Fermer quand même ?')) return;
+    // Plus rien à confirmer : le projet est gardé tout seul, fermer ne perd
+    // que la place à l'écran.
+    enregistrerProjet();
     if (S.enr) { try { S.prise.mr.stop(); } catch (e) {} S.enr = false; S.prise = null; }
     fermerMicro();
     arreterLecture();
@@ -1013,6 +1156,7 @@
     if (S.el) S.el.remove();
     // On relâche les sources décodées : 21 Mo par minute de stéréo et par voie.
     S.el = null; S.ctx = null; S.master = null; S.voies = []; S.hist = []; S.futur = [];
+    S.projetPret = false;
     document.removeEventListener('keydown', clavier);
     if (S.apres) S.apres();
   }
@@ -1037,6 +1181,7 @@
       '<button class="b" id="st-x" aria-label="Fermer le studio">←</button>' +
       '<div class="st-nom"><b>Studio</b>' +
       '<span>' + esc(S.chanson.titre || 'Sans titre') + '</span></div>' +
+      '<button class="b" id="st-menu" aria-label="Plus">⋯</button>' +
       '</header>' +
       '<p class="st-etat" id="st-etat" hidden></p>' +
       '<div id="st-corps" hidden>' +
@@ -1116,6 +1261,7 @@
       S.vue = { debut: 0, duree: dureeTotale() };
       dessinerTout();
     };
+    document.getElementById('st-menu').onclick = menuStudio;
     document.getElementById('st-enr').onclick = demarrerPrise;
     document.getElementById('st-enrset').onclick = reglagesPrise;
     document.getElementById('st-rep').onclick = poserRepere;
@@ -1187,6 +1333,7 @@
   }
 
   function majGrille() {
+    marquerProjet();
     var G = S.grille;
     var bpm = document.getElementById('g-bpm');
     var temps = document.getElementById('g-temps');
@@ -1225,7 +1372,7 @@
       var d = dureeVoie(v);
       var meta = [P.mmss(d)];
       if (v.offset > 0.004) meta.push('cale +' + v.offset.toFixed(2).replace('.', ',') + ' s');
-      if (modifie(v)) meta.push(v.enregistre ? 'montée' : 'montée, pas enregistrée');
+      if (modifie(v)) meta.push(v.enregistre ? 'montée' : 'montée, pas encore sortie en piste');
       return '<div class="voie' + (i === S.actif ? ' actif' : '') + '" data-i="' + i + '">' +
         '<div class="voie-h">' +
         '<div class="voie-t"><b class="voie-nom">' + esc(v.nom) + '</b>' +
@@ -1316,7 +1463,7 @@
     if (!z) return;
     var meta = [P.mmss(dureeVoie(v))];
     if (v.offset > 0.004) meta.push('cale +' + v.offset.toFixed(2).replace('.', ',') + ' s');
-    if (modifie(v)) meta.push(v.enregistre ? 'montée' : 'montée, pas enregistrée');
+    if (modifie(v)) meta.push(v.enregistre ? 'montée' : 'montée, pas encore sortie en piste');
     z.textContent = meta.join(' · ');
   }
 
@@ -1341,6 +1488,36 @@
       '<button class="voie-b" data-k="ici" title="Ce passage sur le morceau choisi sur l’onde">Prendre ici</button>' +
       '<span class="m">« Tout » pour l’écouter en entier, « Prendre ici » pour n’en garder qu’un bout</span>' +
       '</div>';
+  }
+
+  function menuStudio() {
+    var f = document.createElement('div');
+    f.className = 'feuille';
+    f.innerHTML = '<div class="voile"></div><div class="menu">' +
+      '<p class="mt">Projet de studio</p>' +
+      '<button data-s="garder">Sortir le montage de la voie en piste</button>' +
+      '<button data-s="vider" class="danger">Repartir de zéro</button>' +
+      '<button data-s="" class="annuler">Annuler</button></div>';
+    document.body.appendChild(f);
+    var fermerF = function () { f.remove(); };
+    f.querySelector('.voile').onclick = fermerF;
+    f.querySelectorAll('[data-s]').forEach(function (b) {
+      b.onclick = function () {
+        var a = b.dataset.s;
+        fermerF();
+        if (a === 'garder') enregistrerMontage();
+        else if (a === 'vider') {
+          if (!confirm('Vider le studio ? L’arrangement est perdu — les pistes, elles, restent dans la chanson.')) return;
+          arreterSauvegardeProjet();
+          P.effacerProjet(S.chanson.id).then(function () {
+            toast('Projet vidé. Les pistes sont intactes.');
+            fermer(true);
+          }).catch(function () {
+            toast('Le projet n’a pas pu être effacé.');
+          });
+        }
+      };
+    });
   }
 
   function menuVoie(v) {
@@ -1428,7 +1605,7 @@
         m.textContent = v.nom + ' — monté : ' + P.mmss(dureeVoie(v)) + ' sur ' + P.mmss(v.source.duration) +
           (enleve > 0.05 ? ' · ' + enleve.toFixed(1).replace('.', ',') + ' s enlevées' : '') +
           (fondus ? ' · ' + fondus + ' fondu' + (fondus > 1 ? 's' : '') : '') +
-          (v.enregistre ? '' : ' · pas encore enregistré');
+          (v.enregistre ? '' : ' · pas encore sorti en piste');
       }
     }
     majEtatsBoutons();

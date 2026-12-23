@@ -735,6 +735,11 @@
       'le passage, <i>Garder</i> pour ne garder que lui, les <i>fondus</i> pour entrer ou ' +
       'sortir du silence — et ↶ pour tout défaire. <i>Extraire</i> sort le passage choisi, ' +
       '<i>Enregistrer</i> sort le montage entier. L’originale n’est jamais touchée.</li>' +
+      '<li><b>Ton travail reste</b> : l’arrangement du studio — les voies, les montages, ' +
+      'les décalages, la console, la grille — est gardé tout seul. Tu fermes, tu reviens, ' +
+      'tout est là. Le bouton <i>🎛 Studio</i> sous les paroles le rouvre directement. ' +
+      'Une piste reste un fichier, un projet reste un arrangement, et <i>Enregistrer</i> ' +
+      'fait passer de l’un à l’autre.</li>' +
       '<li><b>Enregistrer par-dessus</b> : dans le studio, <i>⏺</i> lance une prise pendant ' +
       'que les voies jouent, avec un décompte d’une mesure. <b>Mets un casque</b> — sinon le ' +
       'micro reprend l’instru et tu l’auras deux fois. ⚙ règle la latence à rattraper, et ' +

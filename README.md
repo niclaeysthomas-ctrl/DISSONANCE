@@ -81,6 +81,8 @@ personne n'ait besoin de passer par GitHub.
   l'original.
 - **Grille des mesures** au tempo de la chanson, avec aimantation et métronome :
   on choisit « 2 mesures », pas « 5,1 s ».
+- **Projet de studio gardé** : l'arrangement — voies, montages, décalages,
+  console, grille — se rouvre tel qu'on l'a laissé.
 - **Overdub et comping** : enregistrer au micro par-dessus les voies qui jouent,
   décompte d'une mesure, latence rattrapée (mesurable en quatre clics) — et en
   boucle, chaque tour devient un passage dont on garde le meilleur bout.
@@ -131,6 +133,20 @@ l'export `.json`** — ce sont des fichiers, pas du texte. Pour garder une prise
 il faut l'exporter une par une (menu ⋯ de la piste). Compter ~1 Mo la minute.
 
 ## Travailler une instru
+
+**Ce que tu fais là reste.** L'arrangement est gardé tout seul : tu fermes, tu
+reviens, tout est là — les voies, les montages, les décalages, la console, la
+grille. Le panneau des pistes affiche le résumé et un bouton **🎛 Studio** qui
+rouvre le projet directement.
+
+Trois choses distinctes, et ça évite bien des malentendus : une **piste** est un
+fichier audio, jouable partout dans l'app ; un **projet** est un arrangement ;
+et **Enregistrer** est le pont entre les deux. Un montage ne s'écrit jamais sur
+la piste elle-même — sinon le lecteur du bas, celui qui sert en cave, jouerait
+une autre version que le studio.
+
+Le menu **⋯** du studio permet de **repartir de zéro** : l'arrangement part, les
+pistes restent.
 
 Le studio s'ouvre depuis le menu **⋯** d'une piste, ou depuis le bouton 🎛 du
 lecteur. **+ Ajouter une voie** empile les autres pistes de la chanson sur la

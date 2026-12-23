@@ -725,6 +725,11 @@ body.scene .ch { font-size: .76em; }
 
 /* ------------------------------------------------------------- l'instru et le dépôt */
 
+.projet-l {
+  font-size: 13px; margin: 0 0 12px; padding: 7px 10px;
+  border-radius: 8px; background: var(--fond-3); color: var(--texte);
+}
+.projet-l .m { color: var(--doux); }
 .instru-l { font-size: 13.5px; margin: 0 0 12px; }
 .instru-l a { color: var(--froid); }
 .instru-l .m { color: var(--doux); }
