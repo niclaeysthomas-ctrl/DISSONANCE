@@ -735,6 +735,10 @@
       'le passage, <i>Garder</i> pour ne garder que lui, les <i>fondus</i> pour entrer ou ' +
       'sortir du silence — et ↶ pour tout défaire. <i>Extraire</i> sort le passage choisi, ' +
       '<i>Enregistrer</i> sort le montage entier. L’originale n’est jamais touchée.</li>' +
+      '<li><b>Sortir une maquette</b> : menu ⋯ du studio → <i>Mixer toutes les voies en une ' +
+      'piste</i>. Tout y passe — volumes, panoramiques, muets, solos, décalages, montages — et ' +
+      'si tu as choisi un passage, il ne mixe que lui. Si ça sature, il te dit de combien et ' +
+      'te demande avant de toucher au niveau.</li>' +
       '<li><b>Ton travail reste</b> : l’arrangement du studio — les voies, les montages, ' +
       'les décalages, la console, la grille — est gardé tout seul. Tu fermes, tu reviens, ' +
       'tout est là. Le bouton <i>🎛 Studio</i> sous les paroles le rouvre directement. ' +

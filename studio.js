@@ -565,8 +565,13 @@
   /** Programme la tranche de ligne de temps [ligA, ligB] pour qu'elle sorte à
       l'instant `quand` de l'horloge audio. C'est tout le moteur de lecture :
       pas de tampon rendu, juste des segments posés au bon moment. */
-  function programmer(ligA, ligB, quand) {
-    S.voies.forEach(function (v) {
+  /** Pose les segments de toutes les voies dans un contexte donné. Le direct
+      et le mixage passent par ici tous les deux : c'est la seule façon d'être
+      sûr que le fichier rendu sonne comme ce qu'on a entendu. */
+  function programmerDans(ctx, sortieDe, ligA, ligB, quand, collecter) {
+    S.voies.forEach(function (v, i) {
+      var cible = sortieDe(v, i);
+      if (!cible) return;
       var d = dureeVoie(v);
       var l0 = Math.max(0, ligA - v.offset);
       var l1 = Math.min(d, ligB - v.offset);
@@ -575,23 +580,28 @@
         var duree = s1 - s0;
         if (duree <= 0.0005) return;
         var t = quand + (v.offset + lD - ligA);
-        if (t < S.ctx.currentTime) t = S.ctx.currentTime;
-        var src = S.ctx.createBufferSource();
+        if (t < ctx.currentTime) t = ctx.currentTime;
+        var src = ctx.createBufferSource();
         src.buffer = v.source;
         var gA = gainA(g, f0), gB = gainA(g, f1);
         if (gA === 1 && gB === 1) {
-          src.connect(v.gain);
+          src.connect(cible);
         } else {
-          var gn = S.ctx.createGain();
+          var gn = ctx.createGain();
           gn.gain.setValueAtTime(gA, t);
           gn.gain.linearRampToValueAtTime(gB, t + duree);
           src.connect(gn);
-          gn.connect(v.gain);
+          gn.connect(cible);
         }
         src.start(t, s0, duree);
-        S.noeuds.push(src);
+        if (collecter) collecter(src);
       });
     });
+  }
+
+  function programmer(ligA, ligB, quand) {
+    programmerDans(S.ctx, function (v) { return v.gain; }, ligA, ligB, quand,
+      function (n) { S.noeuds.push(n); });
   }
 
   /** Le clic, programmé comme le reste : sur l'horloge audio, pas sur un
@@ -1233,7 +1243,9 @@
       '<b>Extraire</b> sort le passage choisi en nouvelle piste ; <b>Enregistrer</b> sort le montage ' +
       'de la voie. Les originales restent dans la liste.<br>' +
       'Les deux sortent le son <b>au volume d’origine</b> : les curseurs de la console servent à ' +
-      's’écouter, pas à graver un niveau. C’est le mixage, à venir, qui les prendra en compte.<br>' +
+      's’écouter, pas à graver un niveau. Le <b>mixage</b> (menu ⋯), lui, les prend en compte — ' +
+      'volumes, panoramiques, muets et solos compris — et rend toutes les voies en un seul ' +
+      'fichier. Avec un passage choisi, il ne mixe que ce passage.<br>' +
       '<b>⏺</b> enregistre une prise par-dessus ce qui joue — au casque, sinon le micro ' +
       'reprend l’instru. ⚙ règle la latence à rattraper et le décompte.<br>' +
       'Avec 🔁 et un passage choisi, <b>⏺ tourne en boucle</b> : chaque tour devient un ' +
@@ -1495,6 +1507,7 @@
     f.className = 'feuille';
     f.innerHTML = '<div class="voile"></div><div class="menu">' +
       '<p class="mt">Projet de studio</p>' +
+      '<button data-s="mixer">Mixer toutes les voies en une piste</button>' +
       '<button data-s="garder">Sortir le montage de la voie en piste</button>' +
       '<button data-s="vider" class="danger">Repartir de zéro</button>' +
       '<button data-s="" class="annuler">Annuler</button></div>';
@@ -1505,7 +1518,8 @@
       b.onclick = function () {
         var a = b.dataset.s;
         fermerF();
-        if (a === 'garder') enregistrerMontage();
+        if (a === 'mixer') mixer();
+        else if (a === 'garder') enregistrerMontage();
         else if (a === 'vider') {
           if (!confirm('Vider le studio ? L’arrangement est perdu — les pistes, elles, restent dans la chanson.')) return;
           arreterSauvegardeProjet();
@@ -2178,6 +2192,111 @@
     }).catch(function () {
       toast('Enregistrement impossible : espace saturé ?');
       return false;
+    });
+  }
+
+  /* ------------------------------------------------------------- le mixage */
+
+  // startRendering en version promesse OU rappel : les vieux Safari ne
+  // connaissent que le second.
+  function rendreHorsLigne(oc) {
+    return new Promise(function (res, rej) {
+      var p;
+      try { p = oc.startRendering(); } catch (e) { rej(e); return; }
+      if (p && p.then) { p.then(res, rej); return; }
+      oc.oncomplete = function (e) { res(e.renderedBuffer); };
+    });
+  }
+
+  function creteDe(buf) {
+    var c = 0;
+    for (var k = 0; k < buf.numberOfChannels; k++) {
+      var d = buf.getChannelData(k);
+      for (var i = 0; i < d.length; i++) {
+        var v = d[i] < 0 ? -d[i] : d[i];
+        if (v > c) c = v;
+      }
+    }
+    return c;
+  }
+
+  /** Toutes les voies en un seul fichier. Le graphe est reconstruit à
+      l'identique dans un contexte hors ligne — mêmes volumes, mêmes
+      panoramiques, mêmes muets et solos, mêmes décalages, mêmes fondus — puis
+      rendu plus vite que le temps réel. */
+  function mixer() {
+    if (!S.voies.length) return;
+    if (typeof OfflineAudioContext === 'undefined') {
+      toast('Ce navigateur ne sait pas rendre un mixage hors ligne.');
+      return;
+    }
+    var z = bornes();
+    var a = z ? z[0] : 0;
+    var b = z ? z[1] : dureeTotale();
+    var duree = b - a;
+    if (duree < 0.05) { toast('Rien à mixer.'); return; }
+
+    var sr = S.ctx.sampleRate;
+    var oc;
+    try {
+      oc = new OfflineAudioContext(2, Math.ceil(duree * sr), sr);
+    } catch (e) {
+      toast('Mixage impossible sur ce navigateur.');
+      return;
+    }
+    var master = oc.createGain();
+    master.connect(oc.destination);
+    var chaines = S.voies.map(function (v) {
+      var g = oc.createGain();
+      // gainVoulu, donc une voie muette reste muette et un solo reste un solo.
+      g.gain.value = gainVoulu(v);
+      var p = null;
+      try { p = oc.createStereoPanner(); p.pan.value = v.pan; } catch (e) { p = null; }
+      if (p) { g.connect(p); p.connect(master); } else { g.connect(master); }
+      return g;
+    });
+
+    var muettes = S.voies.filter(function (v) { return gainVoulu(v) === 0; }).length;
+    etat('Mixage…');
+    programmerDans(oc, function (v, i) { return chaines[i]; }, a, b, 0, null);
+
+    rendreHorsLigne(oc).then(function (buf) {
+      etat('');
+      var crete = creteDe(buf);
+      if (crete > 1.0001) {
+        var r = Math.round(crete * 100) / 100;
+        if (confirm('Le mixage sature : crête à ' + String(r).replace('.', ',') +
+            ' au lieu de 1. Le ramener sous 1 ?\n\nSinon il sera écrêté tel quel.')) {
+          var k = 0.99 / crete;
+          for (var c = 0; c < buf.numberOfChannels; c++) {
+            var d = buf.getChannelData(c);
+            for (var i = 0; i < d.length; i++) d[i] *= k;
+          }
+          toast('Niveau ramené de ' + String(r).replace('.', ',') + ' à 0,99.');
+        }
+      }
+      var bilan = {};
+      var blob = versWav(buf, bilan);
+      var nom = 'Mixage' + (z ? ' (' + P.mmss(a) + '–' + P.mmss(b) + ')' : '');
+      return P.ajouter({
+        id: K.uid(), chansonId: S.chanson.id, nom: nom, etiquette: 'maquette',
+        mime: 'audio/wav', taille: blob.size, duree: buf.duration,
+        date: Date.now(), blob: blob, reperes: []
+      }).then(function () {
+        if (S.apres) S.apres();
+        toast(nom + ' — ' + S.voies.length + ' voie' + (S.voies.length > 1 ? 's' : '') +
+          (muettes ? ' dont ' + muettes + ' muette' + (muettes > 1 ? 's' : '') : '') +
+          ' · ' + P.mmss(buf.duration) + ' · ' + P.poids(blob.size) +
+          (bilan.ecretes ? ' · ⚠ ' + bilan.ecretes + ' échantillons écrêtés' : '') + '.');
+        if (blob.size > 20 * 1024 * 1024) {
+          setTimeout(function () {
+            toast('Le mixage pèse ' + P.poids(blob.size) + ' : exporte-le et retire-le d’ici.');
+          }, 3200);
+        }
+      });
+    }).catch(function () {
+      etat('');
+      toast('Le mixage n’a pas pu être rendu.');
     });
   }
 

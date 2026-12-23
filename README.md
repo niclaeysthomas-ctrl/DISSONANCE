@@ -81,6 +81,8 @@ personne n'ait besoin de passer par GitHub.
   l'original.
 - **Grille des mesures** au tempo de la chanson, avec aimantation et métronome :
   on choisit « 2 mesures », pas « 5,1 s ».
+- **Mixage** : toutes les voies en un seul fichier, volumes, panoramiques,
+  muets et solos compris — et il prévient plutôt que de corriger en douce.
 - **Projet de studio gardé** : l'arrangement — voies, montages, décalages,
   console, grille — se rouvre tel qu'on l'a laissé.
 - **Overdub et comping** : enregistrer au micro par-dessus les voies qui jouent,
@@ -145,8 +147,14 @@ et **Enregistrer** est le pont entre les deux. Un montage ne s'écrit jamais sur
 la piste elle-même — sinon le lecteur du bas, celui qui sert en cave, jouerait
 une autre version que le studio.
 
-Le menu **⋯** du studio permet de **repartir de zéro** : l'arrangement part, les
-pistes restent.
+Le menu **⋯** du studio sert à sortir le travail : **Mixer toutes les voies en
+une piste** rend l'ensemble en un seul fichier — volumes, panoramiques, muets et
+solos compris, et seulement le passage choisi s'il y en a un. Si le résultat
+sature, l'app te dit de combien et te demande s'il faut le ramener sous 1 ;
+si tu refuses, elle te dit combien d'échantillons sont écrêtés. Elle ne touche
+jamais à ton niveau sans demander.
+
+On y trouve aussi **repartir de zéro** : l'arrangement part, les pistes restent.
 
 Le studio s'ouvre depuis le menu **⋯** d'une piste, ou depuis le bouton 🎛 du
 lecteur. **+ Ajouter une voie** empile les autres pistes de la chanson sur la

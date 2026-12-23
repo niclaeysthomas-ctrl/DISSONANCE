@@ -347,11 +347,33 @@ renvoyait **l'objet de requête** au lieu de `undefined` quand l'enregistrement
 n'existait pas : toute absence ressemblait à une présence. Le défaut était là
 depuis le début, sur les pistes comme sur les projets.
 
-### 6.7 — Le mixage et l'export
+### ✅ 6.7 — Le mixage
 
-`OfflineAudioContext` rend toutes les pistes en un seul fichier, plus vite que le
-temps réel. Export WAV (déjà écrit pour l'extraction), puis MP3 si on accepte
-d'embarquer un encodeur. Et la sauvegarde du projet en `.zip`.
+*En ligne.* **Mixer toutes les voies en une piste** (menu ⋯). Le graphe est
+reconstruit à l'identique dans un `OfflineAudioContext` — mêmes volumes, mêmes
+panoramiques, mêmes muets et solos, mêmes décalages, mêmes montages, mêmes
+fondus — puis rendu plus vite que le temps réel.
+
+Un seul chemin de code pose les segments, pour le direct comme pour le rendu :
+c'est la seule façon d'être sûr que le fichier sonne comme ce qu'on a entendu.
+Avec un passage choisi, le mixage ne couvre que ce passage.
+
+**La saturation est posée en question, jamais corrigée en douce.** Si la crête
+dépasse 1, l'app dit de combien et demande s'il faut la ramener sous 1. Si on
+refuse, le fichier part écrêté — et le message dit exactement combien
+d'échantillons l'ont été. Toucher à son niveau sans demander, ou livrer un
+fichier abîmé sans le dire, sont deux façons de perdre sa confiance.
+
+**Vérifié en mesurant le fichier produit :** deux voies, la seconde décalée de
+100 ms, à 50 % de volume et à droite toute. Dans le mixage rendu, la corrélation
+retrouve un décalage de **100 ms exactement** et un rapport de niveau de 0,53
+pour 0,50 demandés. Voie coupée : le canal gauche tombe à **zéro**. Saturation
+forcée à quatre voies : question posée avec la crête réelle (2,53), refus →
+3902 échantillons écrêtés annoncés, acceptation → crête à **0,990**.
+
+**Ce qui reste à faire ici :** le WAV pèse ~10,6 Mo la minute. La compression
+(WebCodecs côté Safari 26+, ou un encodeur embarqué) est le prochain pas — et
+c'est elle qui lèvera la pression sur le quota.
 
 ### 6.8 — Le reste du confort
 
