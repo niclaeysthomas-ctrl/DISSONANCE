@@ -735,6 +735,10 @@
       'le passage, <i>Garder</i> pour ne garder que lui, les <i>fondus</i> pour entrer ou ' +
       'sortir du silence — et ↶ pour tout défaire. <i>Extraire</i> sort le passage choisi, ' +
       '<i>Enregistrer</i> sort le montage entier. L’originale n’est jamais touchée.</li>' +
+      '<li><b>Ton refrain en boucle</b> : les parties de ta chanson (les <i>## Refrain</i> des ' +
+      'paroles) se posent sur la ligne de temps du studio — tête de lecture au bon endroit, ' +
+      '<i>+ Poser une partie</i>. Ensuite un clic sur son nom la met en boucle et lance la ' +
+      'lecture. Aucun autre logiciel de studio ne sait faire ça : aucun ne lit tes paroles.</li>' +
       '<li><b>Pour que ça sonne</b> : le bouton <i>≋</i> d’une voie ouvre grave, médium, aigu, ' +
       '<b>compression</b> et <b>réverbe</b>. La compression est une simple dose : c’est elle qui ' +
       'fait tenir une voix en place, et c’est le plus grand écart entre un enregistrement et une ' +

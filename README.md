@@ -155,6 +155,13 @@ et **Enregistrer** est le pont entre les deux. Un montage ne s'écrit jamais sur
 la piste elle-même — sinon le lecteur du bas, celui qui sert en cave, jouerait
 une autre version que le studio.
 
+**Ton refrain en boucle, d'un clic.** Les parties de ta chanson — les
+`## Refrain` de tes paroles — se posent sur la ligne de temps : tête de lecture
+au bon endroit, **+ Poser une partie**, choisis-la. Elle s'affiche en trait vert
+nommé sur chaque voie, et **cliquer son nom la met en boucle** et lance la
+lecture. C'est le seul endroit où cette app bat un vrai logiciel de studio :
+aucun autre ne lit tes paroles.
+
 **Pour que ça sonne.** Le bouton **≋** d'une voie ouvre cinq réglages : grave,
 médium, aigu, **compression** et **réverbe**. La compression est une simple
 dose — c'est elle qui fait tenir une voix en place, et c'est le plus grand écart

@@ -478,6 +478,8 @@
     // ORIGINE — le premier temps de la mesure 1 tombe rarement à 0:00.
     grille: { on: false, bpm: 100, temps: 4, origine: 0, aimant: true },
     metro: false, mode: 'choisir', poids: '', compresser: true,
+    // Les parties de la chanson posées sur la ligne de temps : [{nom, t}].
+    sections: [],
     // La prise : le micro, la latence mesurée, et le décompte.
     flux: null, micSrc: null, micAnalyse: null, micTampon: null,
     prise: null, enr: false, latence: 0, decompte: true,
@@ -511,6 +513,7 @@
       decompte: S.decompte,
       compresser: S.compresser,
       actif: S.actif,
+      sections: S.sections.map(function (x) { return { nom: x.nom, t: x.t }; }),
       voies: S.voies.map(function (v) {
         return {
           pisteId: v.piste.id,
@@ -601,6 +604,7 @@
       if (typeof projet.decompte === 'boolean') S.decompte = projet.decompte;
       if (typeof projet.compresser === 'boolean') S.compresser = projet.compresser;
       if (typeof projet.actif === 'number') S.actif = Math.max(0, Math.min(S.voies.length - 1, projet.actif));
+      if (Array.isArray(projet.sections)) S.sections = projet.sections.slice();
       majGains();
       // La piste par laquelle on est entré rejoint le projet si elle n'y est pas.
       if (!pisteDemandee) {
@@ -623,6 +627,91 @@
       }
       if (!S.voies.length && pisteDemandee) return chargerVoie(pisteDemandee);
     });
+  }
+
+  /* ------------------------------------------------------------- les parties
+
+     Le carnet connaît les parties de la chanson — « ## Refrain » dans les
+     paroles. Le studio ne les connaissait pas. Les poser sur la ligne de temps,
+     c'est ce qu'aucun logiciel de studio ne peut faire : aucun ne lit tes
+     paroles. */
+
+  function sectionsTriees() {
+    return S.sections.slice().sort(function (a, b) { return a.t - b.t; });
+  }
+
+  /** La tranche qu'occupe une partie : de son début à la suivante, ou à la fin. */
+  function etendueSection(i) {
+    var l = sectionsTriees();
+    var a = l[i].t;
+    var b = (i + 1 < l.length) ? l[i + 1].t : dureeTotale();
+    return [a, Math.max(a + 0.05, b)];
+  }
+
+  function poserSection(nom) {
+    S.sections.push({ nom: nom, t: aimanter(S.tete) });
+    majSections();
+    dessinerTout();
+    marquerProjet();
+    toast('« ' + nom +' » posé à ' + P.mmss(S.tete) + '.');
+  }
+
+  function feuilleSections() {
+    var deja = S.sections.map(function (x) { return x.nom; });
+    var libres = S.parties.filter(function (n) { return deja.indexOf(n) === -1; });
+    var f = document.createElement('div');
+    f.className = 'feuille';
+    f.innerHTML = '<div class="voile"></div><div class="menu">' +
+      '<p class="mt">Poser une partie à ' + P.mmss(S.tete) + '</p>' +
+      (libres.length
+        ? libres.map(function (n) { return '<button data-p="' + esc(n) + '">' + esc(n) + '</button>'; }).join('')
+        : '<p class="enr-txt">' + (S.parties.length
+            ? 'Toutes les parties de la chanson sont déjà posées.'
+            : 'Cette chanson n’a pas de parties. Écris « ## Refrain » dans les paroles.') + '</p>') +
+      '<button data-p="" class="annuler">Annuler</button></div>';
+    document.body.appendChild(f);
+    var fermerF = function () { f.remove(); };
+    f.querySelector('.voile').onclick = fermerF;
+    f.querySelectorAll('[data-p]').forEach(function (b) {
+      b.onclick = function () { var n = b.dataset.p; fermerF(); if (n) poserSection(n); };
+    });
+  }
+
+  /** Le geste qui justifie tout : un clic sur « Refrain » et il tourne. */
+  function boucler(i) {
+    var z = etendueSection(i);
+    S.sel = { a: z[0], b: z[1] };
+    S.boucle = true;
+    var b = document.getElementById('st-boucle');
+    if (b) b.classList.add('actif');
+    majInfos();
+    lancer(z[0]);
+    toast('« ' + sectionsTriees()[i].nom + ' » en boucle.');
+  }
+
+  function majSections() {
+    var z = document.getElementById('st-sections');
+    if (!z) return;
+    var l = sectionsTriees();
+    z.innerHTML = l.map(function (x, i) {
+      return '<span class="sec"><button data-sb="' + i + '" title="Boucler cette partie">' +
+        esc(x.nom) + ' <i>' + P.mmss(x.t) + '</i></button>' +
+        '<button class="sec-x" data-sx="' + i + '" aria-label="Enlever">×</button></span>';
+    }).join('') +
+      '<button class="sec-plus" id="st-sec-plus">+ Poser une partie</button>';
+    z.querySelectorAll('[data-sb]').forEach(function (b) {
+      b.onclick = function () { boucler(+b.dataset.sb); };
+    });
+    z.querySelectorAll('[data-sx]').forEach(function (b) {
+      b.onclick = function () {
+        var x = sectionsTriees()[+b.dataset.sx];
+        S.sections = S.sections.filter(function (y) { return y !== x; });
+        majSections();
+        dessinerTout();
+        marquerProjet();
+      };
+    });
+    document.getElementById('st-sec-plus').onclick = feuilleSections;
   }
 
   /* ------------------------------------------------------------- la grille */
@@ -815,6 +904,7 @@
     majVoies();
     majInfos();
     majReperes();
+    majSections();
     marquerProjet();
   }
 
@@ -1380,7 +1470,7 @@
     if (S.el) fermer(true);
 
     S.chanson = chanson; S.parties = parties || []; S.apres = apres || null;
-    S.voies = []; S.actif = 0; S.hist = []; S.futur = [];
+    S.voies = []; S.actif = 0; S.hist = []; S.futur = []; S.sections = [];
     S.sel = { a: null, b: null }; S.tete = 0; S.boucle = false; S.joue = false;
     S.vue = { debut: 0, duree: 1 };
 
@@ -1569,6 +1659,7 @@
       '<button class="b" id="g-metro" title="Clic pendant la lecture">♩ clic</button>' +
       '</div>' +
       '<canvas class="st-regle" id="st-regle" height="18"></canvas>' +
+      '<div class="st-sections" id="st-sections"></div>' +
       '<div class="st-voies" id="st-voies"></div>' +
       '<div class="rangee st-ajout"><button class="b" id="st-ajout">+ Ajouter une voie</button></div>' +
       '<div class="st-temps"><span id="st-t">0:00</span><span id="st-sel">aucune sélection</span><span id="st-d">0:00</span></div>' +
@@ -1616,6 +1707,9 @@
       'passage. On choisit le meilleur avec ◀ ▶, ou on prend un bout à chacun — un passage ' +
       'sur l’onde, puis <b>Prendre ici</b>. Les numéros sur l’onde disent d’où vient chaque ' +
       'bout, et <b>Enregistrer</b> en fait une piste.<br>' +
+      'Les <b>parties de ta chanson</b> (les « ## Refrain » des paroles) se posent sur la ligne ' +
+      'de temps : pose la tête de lecture, <b>+ Poser une partie</b>, choisis-la. Ensuite un clic ' +
+      'sur son nom la met <b>en boucle</b>.<br>' +
       '<b>⊞ Grille</b> pose les mesures au tempo de la chanson. <b>Caler la mesure 1</b> met le ' +
       'premier temps sous la tête de lecture — à faire en premier, une grille mal calée est pire ' +
       'que pas de grille. 🧲 aimante les gestes sur le temps, <b>♩ clic</b> donne le métronome ' +
@@ -1661,6 +1755,7 @@
     document.getElementById('st-garderm').onclick = enregistrerMontage;
 
     brancherMini();
+    majSections();
     document.addEventListener('keydown', clavier);
 
     if (window.ResizeObserver) {
@@ -2390,6 +2485,7 @@
     }
     g.globalAlpha = 1;
 
+    dessinerSections(g, W, H);
     dessinerNumerosPrise(g, v, W, H);
 
     g.strokeStyle = couleur('--trait') || '#ddd';
@@ -2487,6 +2583,26 @@
         g.fillStyle = couleur('--accent') || '#d9431a';
         g.fillText(String(k + 1), Math.max(2, x0 + 3), 3);
       }
+    });
+  }
+
+  /** Les parties, en vert, sur toute la hauteur : on voit d'un coup d'œil où
+      commence le refrain, même zoomé. */
+  function dessinerSections(g, W, H) {
+    var l = sectionsTriees();
+    if (!l.length) return;
+    g.font = '10px ' + (couleur('--sans') || 'sans-serif');
+    g.textBaseline = 'top';
+    l.forEach(function (x) {
+      var px = tx(x.t);
+      if (px < -40 || px > W + 1) return;
+      g.strokeStyle = couleur('--juste') || '#1a7f37';
+      g.globalAlpha = .75;
+      g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(Math.round(px) + .5, 0); g.lineTo(Math.round(px) + .5, H); g.stroke();
+      g.globalAlpha = 1;
+      g.fillStyle = couleur('--juste') || '#1a7f37';
+      g.fillText(x.nom, Math.max(2, px + 3), H - 13);
     });
   }
 

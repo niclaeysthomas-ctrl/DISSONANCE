@@ -533,7 +533,23 @@ datait de l'étape 6.2 et je ne l'avais jamais vu parce que je pilotais ces
 fenêtres en JavaScript — ce qui se moque de la visibilité. Leçon retenue : un
 bouton cliqué par programme n'est pas un bouton vu.
 
-### 6.9 — Le reste du confort
+### ✅ 6.9 — Les parties de la chanson dans le studio
+
+*En ligne.* Le carnet connaît tes parties — les « ## Refrain » de tes paroles.
+Le studio ne les connaissait pas. Maintenant si.
+
+- Pose la tête de lecture, **+ Poser une partie**, choisis-la dans la liste des
+  parties **de cette chanson**. Elle s'aimante sur le temps si la grille est là.
+- Elle apparaît en pastille, et en **trait vert nommé sur chaque voie** — on
+  voit où commence le refrain même zoomé à fond.
+- **Un clic sur son nom la met en boucle** : sélection posée de son début à la
+  partie suivante, boucle activée, lecture lancée. Un seul geste.
+- Les parties posées voyagent avec le projet.
+
+C'est le seul endroit où cette app peut être meilleure qu'un vrai logiciel de
+studio, pas seulement plus légère : **aucun autre ne lit tes paroles**.
+
+### 6.10 — Le reste du confort
 
 Normalisation, gain, fondu enchaîné, clic calé sur le bpm de la chanson,
 repères importés des `## Couplet` d'un coup.
