@@ -570,6 +570,11 @@ c'est nécessaire un jour, ce sera un service extérieur, pas le carnet.
   déjà, et le retaper était le vrai frein à l'adoption.
 - ✅ **Taper le tempo** : quatre frappes en rythme remplissent le bpm.
 - ✅ **Deviner la tonalité** d'après les accords employés.
+- ✅ **Un refrain qui revient se pose deux fois.** Les paroles disent déjà
+  combien de fois une partie se chante — « ## Refrain » y figure deux fois.
+  Le studio n'en proposait qu'un seul exemplaire à poser sur la ligne de
+  temps : le deuxième refrain était impossible à placer. Il affiche
+  maintenant « Refrain 2/2 » et ne disparaît qu'une fois tous posés.
 
 Restent les suggestions non faites, par ordre d'utilité : **sauvegarde
 complète en .zip** (audio compris) avec rappel quand elle date, **capo

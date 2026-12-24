@@ -657,14 +657,28 @@
   }
 
   function feuilleSections() {
-    var deja = S.sections.map(function (x) { return x.nom; });
-    var libres = S.parties.filter(function (n) { return deja.indexOf(n) === -1; });
+    // Un refrain se chante deux fois. Les paroles le disent déjà — « ## Refrain »
+    // y figure deux fois — donc on en propose deux à poser, pas un seul. Filtrer
+    // par nom ne laissait poser que le premier : le deuxième refrain d'une
+    // chanson devenait impossible à placer sur la ligne de temps.
+    var poses = {};
+    S.sections.forEach(function (x) { poses[x.nom] = (poses[x.nom] || 0) + 1; });
+    var fois = {}, ordre = [];
+    S.parties.forEach(function (n) {
+      if (!(n in fois)) { fois[n] = 0; ordre.push(n); }
+      fois[n]++;
+    });
+    var libres = ordre.filter(function (n) { return (poses[n] || 0) < fois[n]; });
     var f = document.createElement('div');
     f.className = 'feuille';
     f.innerHTML = '<div class="voile"></div><div class="menu">' +
       '<p class="mt">Poser une partie à ' + P.mmss(S.tete) + '</p>' +
       (libres.length
-        ? libres.map(function (n) { return '<button data-p="' + esc(n) + '">' + esc(n) + '</button>'; }).join('')
+        ? libres.map(function (n) {
+            return '<button data-p="' + esc(n) + '">' + esc(n) +
+              (fois[n] > 1 ? ' <i>' + ((poses[n] || 0) + 1) + '/' + fois[n] + '</i>' : '') +
+              '</button>';
+          }).join('')
         : '<p class="enr-txt">' + (S.parties.length
             ? 'Toutes les parties de la chanson sont déjà posées.'
             : 'Cette chanson n’a pas de parties. Écris « ## Refrain » dans les paroles.') + '</p>') +
