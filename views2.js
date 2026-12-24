@@ -735,6 +735,10 @@
       'le passage, <i>Garder</i> pour ne garder que lui, les <i>fondus</i> pour entrer ou ' +
       'sortir du silence — et ↶ pour tout défaire. <i>Extraire</i> sort le passage choisi, ' +
       '<i>Enregistrer</i> sort le montage entier. L’originale n’est jamais touchée.</li>' +
+      '<li><b>Pour que ça sonne</b> : le bouton <i>≋</i> d’une voie ouvre grave, médium, aigu, ' +
+      '<b>compression</b> et <b>réverbe</b>. La compression est une simple dose : c’est elle qui ' +
+      'fait tenir une voix en place, et c’est le plus grand écart entre un enregistrement et une ' +
+      'maquette. Tout part tel quel dans le mixage.</li>' +
       '<li><b>Mauvaise tonalité ?</b> Menu d’une voie → <i>Transposer…</i>, puis − ou + par ' +
       'demi-ton. La hauteur bouge, <b>la durée ne bouge pas</b> : tes coupes et tes décalages ' +
       'restent valables. Compte une dizaine de secondes par minute de son, et reste sous ' +

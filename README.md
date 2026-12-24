@@ -85,6 +85,8 @@ personne n'ait besoin de passer par GitHub.
   descend de douze demi-tons, **sans que la durée bouge**.
 - **Calage du tempo** : on choisit un passage, on dit combien de mesures il
   devrait faire, et l'instru se cale — **sans que la hauteur bouge**.
+- **Effets** par voie : égaliseur trois bandes, compression et réverbe, tous
+  natifs — et ils partent tels quels dans le mixage.
 - **Mixage** : toutes les voies en un seul fichier, volumes, panoramiques,
   muets et solos compris — et il prévient plutôt que de corriger en douce.
 - **Sorties compressées** : ~11 fois plus légères qu'un WAV, au prix d'un
@@ -152,6 +154,12 @@ fichier audio, jouable partout dans l'app ; un **projet** est un arrangement ;
 et **Enregistrer** est le pont entre les deux. Un montage ne s'écrit jamais sur
 la piste elle-même — sinon le lecteur du bas, celui qui sert en cave, jouerait
 une autre version que le studio.
+
+**Pour que ça sonne.** Le bouton **≋** d'une voie ouvre cinq réglages : grave,
+médium, aigu, **compression** et **réverbe**. La compression est une simple
+dose — c'est elle qui fait tenir une voix en place, et c'est le plus grand écart
+audible entre un enregistrement et une maquette. Tout s'entend tout de suite et
+part tel quel dans le mixage.
 
 **Une instru dans la mauvaise tonalité ?** Menu de la voie → **Transposer…**,
 puis − ou + par demi-ton. La hauteur bouge, **la durée ne bouge pas** — donc tes

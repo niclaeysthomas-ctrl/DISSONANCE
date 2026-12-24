@@ -117,6 +117,108 @@
     return new Blob([ab], { type: 'audio/wav' });
   }
 
+  /* ------------------------------------------------------------- les effets
+
+     Ce qui sépare un enregistrement d'une maquette. Tout est natif : rien à
+     embarquer, et la réverbe est fabriquée en code plutôt que chargée.
+
+     La chaîne d'une voie, dans l'ordre :
+
+       segments → grave → médium → aigu → compresseur → rattrapage
+                → volume → panoramique → sonde → sortie
+                                              ↘ envoi → réverbe → sortie
+
+     L'envoi part APRÈS le volume : baisser une voie baisse aussi sa réverbe,
+     comme sur une vraie console. Et la réverbe est unique, partagée par toutes
+     les voies — une convolution par voie coûterait cher pour rien. */
+
+  var EFFETS_NEUTRES = { grave: 0, medium: 0, aigu: 0, compression: 0, reverbe: 0 };
+
+  function effetsDe(v) {
+    var e = v.effets || {};
+    return {
+      grave: e.grave || 0, medium: e.medium || 0, aigu: e.aigu || 0,
+      compression: e.compression || 0, reverbe: e.reverbe || 0
+    };
+  }
+
+  function effetsActifs(v) {
+    var e = effetsDe(v);
+    return !!(e.grave || e.medium || e.aigu || e.compression || e.reverbe);
+  }
+
+  /** Une réverbe fabriquée : du bruit qui décroît. Pas de fichier à charger,
+      donc rien de plus à mettre en cache pour la cave. */
+  function fabriquerReverb(ctx, duree, decroissance) {
+    var n = Math.max(1, Math.round(ctx.sampleRate * duree));
+    var ir = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (var c = 0; c < 2; c++) {
+      var d = ir.getChannelData(c);
+      for (var i = 0; i < n; i++) {
+        var t = 1 - i / n;
+        d[i] = (Math.random() * 2 - 1) * Math.pow(t, decroissance);
+      }
+    }
+    return ir;
+  }
+
+  /** Monte la chaîne d'une voie dans un contexte donné, et renvoie ses nœuds.
+      Le direct et le mixage appellent la même fonction : c'est ce qui garantit
+      que le fichier rendu porte exactement les effets qu'on a entendus. */
+  function monterChaine(ctx, sortie, reverb) {
+    var n = {};
+    n.eqG = ctx.createBiquadFilter(); n.eqG.type = 'lowshelf'; n.eqG.frequency.value = 120;
+    n.eqM = ctx.createBiquadFilter(); n.eqM.type = 'peaking'; n.eqM.frequency.value = 1000; n.eqM.Q.value = 0.8;
+    n.eqA = ctx.createBiquadFilter(); n.eqA.type = 'highshelf'; n.eqA.frequency.value = 6000;
+    n.comp = ctx.createDynamicsCompressor();
+    n.comp.knee.value = 24; n.comp.attack.value = 0.006; n.comp.release.value = 0.18;
+    n.rattrapage = ctx.createGain();
+    n.gain = ctx.createGain();
+    try { n.pano = ctx.createStereoPanner(); } catch (e) { n.pano = null; }
+    n.sonde = ctx.createAnalyser();
+    n.sonde.fftSize = 2048;
+    n.envoi = ctx.createGain();
+    n.envoi.gain.value = 0;
+
+    n.eqG.connect(n.eqM); n.eqM.connect(n.eqA); n.eqA.connect(n.comp);
+    n.comp.connect(n.rattrapage); n.rattrapage.connect(n.gain);
+    var apresVolume = n.gain;
+    if (n.pano) { n.gain.connect(n.pano); apresVolume = n.pano; }
+    apresVolume.connect(n.sonde);
+    n.sonde.connect(sortie);
+    if (reverb) { apresVolume.connect(n.envoi); n.envoi.connect(reverb); }
+    n.entree = n.eqG;
+    return n;
+  }
+
+  /** Les réglages portés sur les nœuds. Une seule « dose » de compression
+      plutôt que seuil et ratio séparés : on fait de la musique, pas du
+      réglage d'ingénieur. */
+  function appliquerEffets(n, e, volume, pan) {
+    n.eqG.gain.value = e.grave;
+    n.eqM.gain.value = e.medium;
+    n.eqA.gain.value = e.aigu;
+    // Une dose musicale, pas un limiteur : seuil de −6 à −30 dB, rapport de
+    // 1 à 6. Au-delà on n'entend plus que la compression.
+    var d = Math.max(0, Math.min(1, e.compression));
+    var seuil = -6 - 24 * d;
+    var rapport = 1 + 5 * d;
+    n.comp.threshold.value = seuil;
+    n.comp.ratio.value = rapport;
+    // Rattrapage calculé, pas deviné : ce qu'un signal de référence à −6 dB
+    // perd en passant dans le compresseur, on le lui redonne.
+    var perte = Math.max(0, -6 - seuil) * (1 - 1 / rapport);
+    n.rattrapage.gain.value = Math.pow(10, perte / 20);
+    n.envoi.gain.value = Math.max(0, Math.min(1, e.reverbe)) * 0.7;
+    n.gain.gain.value = volume;
+    if (n.pano) n.pano.pan.value = pan;
+  }
+
+  function majEffets(v) {
+    if (!v || !v.chaine) return;
+    appliquerEffets(v.chaine, effetsDe(v), gainVoulu(v), v.pan);
+  }
+
   /* ------------------------------------------------------- la transposition
 
      Changer la hauteur sans changer la durée, pour qu'une instru trouvée dans
@@ -422,6 +524,7 @@
           }),
           offset: v.offset, vol: v.vol, pan: v.pan,
           muet: !!v.muet, solo: !!v.solo,
+          effets: effetsDe(v),
           prises: v.prises ? {
             n: v.prises.n, L: v.prises.L,
             debut: v.prises.debut.slice(), choix: v.prises.choix
@@ -477,6 +580,7 @@
             v.vol = typeof pv.vol === 'number' ? pv.vol : 1;
             v.pan = typeof pv.pan === 'number' ? pv.pan : 0;
             v.muet = !!pv.muet; v.solo = !!pv.solo;
+            if (pv.effets) v.effets = Object.assign({}, EFFETS_NEUTRES, pv.effets);
             if (typeof pv.enregistre === 'boolean') v.enregistre = pv.enregistre;
             if (pv.prises) v.prises = pv.prises;
             return v;
@@ -773,10 +877,7 @@
   }
 
   function majGains() {
-    S.voies.forEach(function (v) {
-      if (v.gain) v.gain.gain.value = gainVoulu(v);
-      if (v.pano) v.pano.pan.value = v.pan;
-    });
+    S.voies.forEach(function (v) { majEffets(v); });
     marquerProjet();
   }
 
@@ -1293,6 +1394,12 @@
     S.tampon = new Uint8Array(2048);
     S.master.connect(S.analyse);
     S.analyse.connect(S.ctx.destination);
+    // Une seule réverbe pour toutes les voies, alimentée par leurs envois.
+    try {
+      S.reverb = S.ctx.createConvolver();
+      S.reverb.buffer = fabriquerReverb(S.ctx, 1.6, 2.2);
+      S.reverb.connect(S.master);
+    } catch (e) { S.reverb = null; }
 
     // La grille part du tempo de la chanson : c'est déjà la bonne valeur dans
     // neuf cas sur dix, et elle reste modifiable ici.
@@ -1339,20 +1446,15 @@
     return octetsDe(piste)
       .then(function (ab) { return decoder(S.ctx, ab); })
       .then(function (buf) {
-        var gain = S.ctx.createGain();
-        var pano = null;
-        try { pano = S.ctx.createStereoPanner(); } catch (e) { pano = null; }
-        var sonde = S.ctx.createAnalyser();
-        sonde.fftSize = 2048;
-        if (pano) { gain.connect(pano); pano.connect(sonde); }
-        else gain.connect(sonde);
-        sonde.connect(S.master);
+        var ch = monterChaine(S.ctx, S.master, S.reverb);
         var v = {
           piste: piste, nom: piste.nom || 'Piste', source: buf,
           pics: resumer(buf),
           montage: [{ d: 0, f: buf.duration, fin: false, fout: false }],
           offset: 0, vol: 1, pan: 0, muet: false, solo: false,
-          gain: gain, pano: pano, sonde: sonde, tampon: new Uint8Array(2048),
+          effets: Object.assign({}, EFFETS_NEUTRES),
+          chaine: ch, gain: ch.entree, sonde: ch.sonde, pano: ch.pano,
+          tampon: new Uint8Array(2048),
           niveau: 0, sature: false, enregistre: true
         };
         S.voies.push(v);
@@ -1402,7 +1504,11 @@
     if (modifie(v) && !v.enregistre &&
         !confirm('« ' + v.nom + ' » porte un montage qui n’est pas sorti en piste. La retirer du projet ?')) return;
     arreterLecture();
-    try { v.gain.disconnect(); if (v.pano) v.pano.disconnect(); if (v.sonde) v.sonde.disconnect(); } catch (e) {}
+    try {
+      ['eqG', 'eqM', 'eqA', 'comp', 'rattrapage', 'gain', 'pano', 'sonde', 'envoi'].forEach(function (k) {
+        if (v.chaine && v.chaine[k]) v.chaine[k].disconnect();
+      });
+    } catch (e) {}
     S.voies = S.voies.filter(function (x) { return x !== v; });
     S.hist = S.hist.filter(function (e) { return e.v !== v; });
     S.futur = S.futur.filter(function (e) { return e.v !== v; });
@@ -1656,6 +1762,8 @@
           Math.round(v.pan * 100) + '"></label>' : '') +
         '<button class="voie-b" data-v="moins" title="Avancer de 10 ms">◀</button>' +
         '<button class="voie-b" data-v="plus" title="Retarder de 10 ms">▶</button>' +
+        '<button class="voie-b' + (effetsActifs(v) ? ' on' : '') + '" data-v="fx" ' +
+        'title="Effets">≋</button>' +
         '<button class="voie-b" data-v="menu" aria-label="Plus">⋯</button>' +
         '<div class="voie-vu" data-v="vu" title="Niveau — touche pour oublier la saturation"><i></i></div>' +
         '</div></div>' +
@@ -1687,6 +1795,7 @@
             else if (a === 'solo') { v.solo = !v.solo; majGains(); majVoies(); }
             else if (a === 'moins') decaler(v, -NUDGE);
             else if (a === 'plus') decaler(v, NUDGE);
+            else if (a === 'fx') feuilleEffets(v);
             else if (a === 'menu') menuVoie(v);
           };
         }
@@ -1824,18 +1933,14 @@
   /** Une copie de la voie : la source décodée et son résumé sont PARTAGÉS
       (ils ne sont jamais modifiés), donc une voie en double ne coûte rien. */
   function doublerVoie(v) {
-    var gain = S.ctx.createGain();
-    var pano = null;
-    try { pano = S.ctx.createStereoPanner(); } catch (e) { pano = null; }
-    var sonde = S.ctx.createAnalyser();
-    sonde.fftSize = 2048;
-    if (pano) { gain.connect(pano); pano.connect(sonde); } else gain.connect(sonde);
-    sonde.connect(S.master);
+    var ch = monterChaine(S.ctx, S.master, S.reverb);
     var copie = {
       piste: v.piste, nom: v.nom + ' (copie)', source: v.source, pics: v.pics,
       montage: v.montage.map(function (g) { return { d: g.d, f: g.f, fin: g.fin, fout: g.fout }; }),
       offset: v.offset, vol: v.vol, pan: v.pan, muet: false, solo: false,
-      gain: gain, pano: pano, sonde: sonde, tampon: new Uint8Array(2048),
+      effets: Object.assign({}, effetsDe(v)),
+      chaine: ch, gain: ch.entree, sonde: ch.sonde, pano: ch.pano,
+      tampon: new Uint8Array(2048),
       niveau: 0, sature: false, enregistre: true,
       prises: v.prises ? { n: v.prises.n, L: v.prises.L, debut: v.prises.debut, choix: v.prises.choix } : null
     };
@@ -1892,6 +1997,67 @@
   /** Caler le tempo d'une voie. Deux façons de dire de combien étirer, et la
       première est la bonne quand on fait de la musique : on choisit un passage
       sur l'onde et on dit combien de mesures il fait. */
+  function feuilleEffets(v) {
+    var e = effetsDe(v);
+    var reglages = [
+      { k: 'grave', nom: 'Grave', min: -12, max: 12, pas: 1, unite: ' dB', aide: 'sous 120 Hz' },
+      { k: 'medium', nom: 'Médium', min: -12, max: 12, pas: 1, unite: ' dB', aide: 'autour de 1 kHz' },
+      { k: 'aigu', nom: 'Aigu', min: -12, max: 12, pas: 1, unite: ' dB', aide: 'au-dessus de 6 kHz' },
+      { k: 'compression', nom: 'Compression', min: 0, max: 100, pas: 5, unite: ' %', aide: 'tient la voix en place' },
+      { k: 'reverbe', nom: 'Réverbe', min: 0, max: 100, pas: 5, unite: ' %', aide: 'décolle du micro' }
+    ];
+    var f = document.createElement('div');
+    f.className = 'feuille';
+    f.innerHTML = '<div class="voile"></div><div class="menu fiche" style="text-align:left">' +
+      '<p class="mt">Effets · ' + esc(v.nom) + '</p>' +
+      reglages.map(function (r) {
+        var val = r.k === 'compression' || r.k === 'reverbe' ? Math.round(e[r.k] * 100) : e[r.k];
+        return '<label class="fx-l"><span class="fx-n">' + r.nom +
+          ' <i>' + r.aide + '</i></span>' +
+          '<input type="range" data-f="' + r.k + '" min="' + r.min + '" max="' + r.max +
+          '" step="' + r.pas + '" value="' + val + '">' +
+          '<b data-fv="' + r.k + '">' + (val > 0 && r.min < 0 ? '+' : '') + val + r.unite + '</b></label>';
+      }).join('') +
+      '<p class="enr-txt">Tout s’entend tout de suite, et part tel quel dans le mixage. ' +
+      'Le compresseur rattrape un peu de volume tout seul.</p>' +
+      '<button class="b" data-f2="raz">Tout remettre à plat</button>' +
+      '<button class="annuler" data-f2="">Fermer</button></div>';
+    document.body.appendChild(f);
+    var fermerF = function () { f.remove(); majVoies(); };
+    f.querySelector('.voile').onclick = fermerF;
+
+    function poser(k, brut) {
+      var val = (k === 'compression' || k === 'reverbe') ? brut / 100 : brut;
+      v.effets = Object.assign({}, effetsDe(v));
+      v.effets[k] = val;
+      majEffets(v);
+      marquerProjet();
+      var b = f.querySelector('[data-fv="' + k + '"]');
+      var r = reglages.filter(function (x) { return x.k === k; })[0];
+      b.textContent = (brut > 0 && r.min < 0 ? '+' : '') + brut + r.unite;
+    }
+    f.querySelectorAll('[data-f]').forEach(function (i) {
+      i.oninput = function () { poser(i.dataset.f, +i.value); };
+    });
+    f.querySelectorAll('[data-f2]').forEach(function (b) {
+      b.onclick = function () {
+        if (b.dataset.f2 === 'raz') {
+          v.effets = Object.assign({}, EFFETS_NEUTRES);
+          majEffets(v);
+          marquerProjet();
+          f.querySelectorAll('[data-f]').forEach(function (i) {
+            i.value = 0;
+            var r = reglages.filter(function (x) { return x.k === i.dataset.f; })[0];
+            f.querySelector('[data-fv="' + i.dataset.f + '"]').textContent = '0' + r.unite;
+          });
+          toast('Effets remis à plat.');
+          return;
+        }
+        fermerF();
+      };
+    });
+  }
+
   function feuilleTempo(v) {
     var sel = selLocale(v);
     var mesures = 4, bpmSource = '', alphaManuel = null;
@@ -2724,14 +2890,19 @@
     }
     var master = oc.createGain();
     master.connect(oc.destination);
+    // Même réverbe, mêmes effets, même ordre qu'à l'écoute : c'est la seule
+    // façon d'être sûr que le fichier porte ce qu'on a entendu.
+    var rev = null;
+    try {
+      rev = oc.createConvolver();
+      rev.buffer = fabriquerReverb(oc, 1.6, 2.2);
+      rev.connect(master);
+    } catch (e) { rev = null; }
     var chaines = S.voies.map(function (v) {
-      var g = oc.createGain();
+      var n = monterChaine(oc, master, rev);
       // gainVoulu, donc une voie muette reste muette et un solo reste un solo.
-      g.gain.value = gainVoulu(v);
-      var p = null;
-      try { p = oc.createStereoPanner(); p.pan.value = v.pan; } catch (e) { p = null; }
-      if (p) { g.connect(p); p.connect(master); } else { g.connect(master); }
-      return g;
+      appliquerEffets(n, effetsDe(v), gainVoulu(v), v.pan);
+      return n.entree;
     });
 
     var muettes = S.voies.filter(function (v) { return gainVoulu(v) === 0; }).length;

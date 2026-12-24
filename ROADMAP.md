@@ -479,7 +479,61 @@ temps, pas dans la source.
 **220,00 Hz — inchangée**, repère déplacé de 2,000 à **2,500 s**, et la coupe
 faite avant l'étirement toujours en place, mise à l'échelle.
 
-### 6.8 — Le reste du confort
+### ✅ 6.8 — Les effets
+
+*En ligne.* Ce qui séparait un enregistrement d'une maquette. Tout est natif —
+rien à embarquer, et la réverbe est **fabriquée en code** plutôt que chargée,
+donc rien de plus à mettre en cache pour la cave.
+
+Le bouton **≋** de chaque voie ouvre cinq réglages :
+
+| Réglage | Ce que ça fait |
+|---|---|
+| **Grave** | plateau sous 120 Hz, −12 à +12 dB |
+| **Médium** | cloche autour de 1 kHz |
+| **Aigu** | plateau au-dessus de 6 kHz |
+| **Compression** | une seule « dose » : seuil de −6 à −30 dB, rapport de 1 à 6 |
+| **Réverbe** | un envoi vers une réverbe unique, partagée |
+
+La chaîne : `segments → grave → médium → aigu → compresseur → rattrapage →
+volume → panoramique → sonde → sortie`, avec l'envoi de réverbe **après le
+volume** — baisser une voie baisse aussi sa réverbe, comme sur une console.
+
+**Une dose, pas un seuil et un rapport.** On fait de la musique, pas du réglage
+d'ingénieur. Et le **rattrapage est calculé, pas deviné** : ce qu'un signal de
+référence à −6 dB perd en traversant le compresseur, on le lui redonne.
+
+**Le mixage monte la même chaîne**, dans son contexte hors ligne. C'est la
+seule façon d'être sûr que le fichier porte les effets qu'on a entendus.
+
+**Mesuré sur le fichier rendu, pas à l'oreille :**
+
+| Épreuve | Attendu | Obtenu |
+|---|---|---|
+| grave −12 dB, à 60 Hz | ≈ −12 | **−11,1 dB** |
+| rien demandé à 1 kHz | 0 | **0,0 dB** |
+| aigu +12 dB, à 9 kHz | ≈ +12 | **+10,2 dB** |
+| réverbe, après une salve | une queue | **0,095 puis 0,016 puis 0** |
+| sans réverbe, après la salve | silence | **0 exactement** |
+| compression à fond, écart fort/faible | réduit | **20,0 dB → 9,3 dB** |
+
+Le compresseur ne fait pas que raboter : sur cette épreuve, le passage faible
+**monte de 12 dB** pendant que le fort ne bouge que de 1,5. C'est ce qu'on lui
+demande.
+
+Les écarts de 1 à 2 dB sur l'égaliseur sont la forme normale d'un filtre en
+plateau, pas une erreur : le gain n'atteint sa pleine valeur qu'au-delà de la
+fréquence de coupure.
+
+**Un défaut sérieux corrigé au passage.** Le studio était en `z-index: 70` et
+les fenêtres en `60` : **toutes les fenêtres ouvertes depuis le studio étaient
+posées derrière un fond opaque**, donc invisibles. Les menus de voie, les
+réglages de prise, la transposition, le calage de tempo, le mixage. Le défaut
+datait de l'étape 6.2 et je ne l'avais jamais vu parce que je pilotais ces
+fenêtres en JavaScript — ce qui se moque de la visibilité. Leçon retenue : un
+bouton cliqué par programme n'est pas un bouton vu.
+
+### 6.9 — Le reste du confort
 
 Normalisation, gain, fondu enchaîné, clic calé sur le bpm de la chanson,
 repères importés des `## Couplet` d'un coup.
