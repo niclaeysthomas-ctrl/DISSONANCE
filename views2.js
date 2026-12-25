@@ -562,8 +562,7 @@
       fr.onload = function () {
         try {
           var d = JSON.parse(fr.result);
-          var n = fusionner(d);
-          toast(n + ' chanson(s) importée(s).');
+          toast(resumeImport(fusionner(d)));
           go('#/');
         } catch (e) { toast('Fichier illisible.'); }
       };
@@ -584,17 +583,58 @@
     };
   };
 
-  function fusionner(d) {
+  /* ----------------------------------------------- recevoir une chanson
+
+     Trois cas, et un seul demande une décision. Même titre et même texte :
+     elle est déjà là, on ne fait rien. Titre inconnu : on l'ajoute. Même
+     titre mais texte différent : c'est une version corrigée, et c'est là
+     qu'il faut choisir — remplacer celle du carnet, ou garder les deux. */
+
+  function etatImport(c) {
+    var t = (c.titre || '').trim().toLowerCase();
+    var memeTexte = null, memeTitre = null;
+    state.chansons.forEach(function (x) {
+      if ((x.titre || '').trim().toLowerCase() !== t) return;
+      if ((x.contenu || '') === (c.contenu || '')) { if (!memeTexte) memeTexte = x; }
+      else if (!memeTitre) memeTitre = x;
+    });
+    if (memeTexte) return { quoi: 'identique', sur: memeTexte };
+    if (memeTitre) return { quoi: 'modifiee', sur: memeTitre };
+    return { quoi: 'nouvelle', sur: null };
+  }
+
+  // Un champ laissé vide dans le lien n'efface jamais ce que tu as rempli
+  // ici : la tonalité trouvée à l'oreille survit à une correction du texte.
+  var CHAMPS_MAJ = ['auteur', 'cle', 'bpm', 'roles', 'instru'];
+
+  function mettreAJour(x, c) {
+    x.contenu = c.contenu || '';
+    if (c.titre) x.titre = c.titre;
+    CHAMPS_MAJ.forEach(function (k) { if (c[k]) x[k] = c[k]; });
+    if (c.capo) x.capo = c.capo;
+    if (c.duree) x.duree = c.duree;
+    if (c.tags && c.tags.length) x.tags = c.tags.slice();
+    x.maj = Date.now();
+    // L'id ne bouge pas, et c'est tout l'intérêt : c'est lui que portent tes
+    // prises (chansonId) et ton projet de studio. Ton favori et ta
+    // transposition ne viennent pas du lien non plus, ils restent.
+  }
+
+  /** `choix[i] === 'maj'` remplace la chanson déjà là ; sinon on en ajoute
+      une deuxième. Sans `choix` — l'import d'un fichier .json — on n'écrase
+      jamais rien : la décision n'a pas été demandée, donc on ne la prend pas. */
+  function fusionner(d, choix) {
     var liste = (d && d.chansons) || [];
-    var n = 0;
-    liste.forEach(function (c) {
+    var ajout = 0, maj = 0;
+    liste.forEach(function (c, i) {
       if (!c || (!c.titre && !c.contenu)) return;
-      var doublon = state.chansons.some(function (x) {
-        return (x.titre || '').toLowerCase() === (c.titre || '').toLowerCase() && (x.contenu || '') === (c.contenu || '');
-      });
-      if (doublon) return;
+      var e = etatImport(c);
+      if (e.quoi === 'identique') return;
+      if (e.quoi === 'modifiee' && choix && choix[i] === 'maj') {
+        mettreAJour(e.sur, c); maj++; return;
+      }
       state.chansons.push(K.nouvelleChanson(Object.assign(K.nettoyer(c), { titre: c.titre || 'Sans titre' })));
-      n++;
+      ajout++;
     });
     (d && d.setlists || []).forEach(function (l) {
       if (!l || !l.nom) return;
@@ -602,7 +642,14 @@
       state.setlists.push({ id: K.uid(), nom: l.nom, date: l.date || '', chansons: [], notes: l.notes || '' });
     });
     K.save();
-    return n;
+    return { ajout: ajout, maj: maj };
+  }
+
+  function resumeImport(r) {
+    var p = [];
+    if (r.ajout) p.push(r.ajout + ' chanson' + (r.ajout > 1 ? 's' : '') + ' ajoutée' + (r.ajout > 1 ? 's' : ''));
+    if (r.maj) p.push(r.maj + ' mise' + (r.maj > 1 ? 's' : '') + ' à jour');
+    return p.length ? p.join(', ') + '.' : 'Déjà dans ton carnet.';
   }
 
   /* ------------------------------------------------------------- import par lien */
@@ -622,12 +669,32 @@
           (setl.date ? ' · ' + esc(setl.date) : '') + ' — ' + liste.length + ' titre' +
           (liste.length > 1 ? 's' : '') + ', dans l’ordre.</p>';
       }
-      h += '<ul class="liste">' + liste.map(function (s) {
-        return '<li><span class="t">' + esc(s.titre || 'Sans titre') + '</span>' +
-          '<span class="m">' + [s.auteur, s.cle ? 'en ' + s.cle : '', s.bpm ? s.bpm + ' bpm' : ''].filter(Boolean).map(esc).join(' · ') + '</span></li>';
+      var etats = liste.map(etatImport);
+      var nbMaj = etats.filter(function (e) { return e.quoi === 'modifiee'; }).length;
+      var nbNeuf = etats.filter(function (e) { return e.quoi === 'nouvelle'; }).length;
+      h += '<ul class="liste imp">' + liste.map(function (s, i) {
+        var l = '<li><span class="t">' + esc(s.titre || 'Sans titre') + '</span>' +
+          '<span class="m">' + [s.auteur, s.cle ? 'en ' + s.cle : '', s.bpm ? s.bpm + ' bpm' : ''].filter(Boolean).map(esc).join(' · ') + '</span>';
+        if (etats[i].quoi === 'identique') {
+          l += '<span class="etat">Déjà dans ton carnet, mot pour mot — rien à faire.</span>';
+        } else if (etats[i].quoi === 'modifiee') {
+          l += '<span class="etat maj">Tu l’as déjà, avec un texte différent.</span>' +
+            '<span class="choix">' +
+            '<label><input type="radio" name="imp' + i + '" value="maj" checked> Mettre à jour celle du carnet</label>' +
+            '<label><input type="radio" name="imp' + i + '" value="deux"> Garder les deux</label>' +
+            '</span>';
+        }
+        return l + '</li>';
       }).join('') + '</ul>';
+      if (nbMaj) {
+        h += '<p class="aide">Mettre à jour ne crée pas une deuxième chanson : c’est la même qui change de texte. ' +
+          '<b>Tes prises, ton projet de studio, ton favori et ta transposition restent attachés.</b> ' +
+          'Les champs vides du lien ne touchent pas à ce que tu as rempli ici.</p>';
+      }
       h += '<p class="centre"><button class="btn primaire" id="ok-imp">' +
-        (setl ? 'Ajouter la setlist' : 'Ajouter à mon carnet') + '</button> ' +
+        (setl ? 'Ajouter la setlist'
+              : nbMaj ? (nbNeuf ? 'Appliquer à mon carnet' : 'Mettre à jour mon carnet')
+                      : 'Ajouter à mon carnet') + '</button> ' +
         '<a class="btn" href="#/">Non merci</a></p>';
       h += '<details class="apercu-import"><summary>Voir avant d’ajouter</summary>' +
         liste.map(function (s) {
@@ -635,7 +702,14 @@
         }).join('') + '</details>';
       app.innerHTML = h;
       document.getElementById('ok-imp').onclick = function () {
-        var n = fusionner({ chansons: liste });
+        var choix = {};
+        etats.forEach(function (e, i) {
+          if (e.quoi !== 'modifiee') return;
+          var r = app.querySelector('input[name="imp' + i + '"]:checked');
+          choix[i] = r ? r.value : 'maj';
+        });
+        var bilan = fusionner({ chansons: liste }, choix);
+        var n = bilan.ajout;
         if (setl) {
           var ids = liste.map(function (c) {
             var m = state.chansons.filter(function (x) {
@@ -653,7 +727,7 @@
           go('#/l/' + nouvelle.id);
           return;
         }
-        toast(n ? n + ' chanson(s) ajoutée(s).' : 'Déjà dans ton carnet.');
+        toast(resumeImport(bilan));
         go('#/');
       };
     }).catch(function () {
@@ -799,7 +873,7 @@
     h += '<div class="tableau"><table>' +
       '<thead><tr><th>Ce que tu envoies</th><th>Ce qu’ils voient</th><th>Tes corrections ensuite</th></tr></thead><tbody>' +
       ligneTab('Le lien de l’app', 'Le répertoire du groupe, rien de personnel', 'Elles arrivent toutes seules') +
-      ligneTab('Un lien de chanson<br><span class="pt">menu ⋯ → Partager un lien</span>', 'Cette chanson-là, recopiée chez eux', 'Non — leur copie est figée') +
+      ligneTab('Un lien de chanson<br><span class="pt">menu ⋯ → Partager un lien</span>', 'Cette chanson-là, recopiée chez eux', 'Renvoie le lien : il met à jour') +
       ligneTab('Le répertoire du groupe<br><span class="pt">le fichier repertoire.json</span>', 'Tout ce que tu y mets', 'Elles arrivent toutes seules') +
       ligneTab('Une piste audio<br><span class="pt">⋯ → Exporter le fichier</span>', 'Le fichier, envoyé à la main', 'Non — c’est une copie') +
       ligneTab('Une version de référence<br><span class="pt">déposée dans audio/</span>', 'Tout le groupe l’entend dans l’app', 'Elles arrivent toutes seules') +
@@ -808,8 +882,13 @@
     h += '<h2 class="sect">Envoyer une chanson à quelqu’un</h2>' +
       '<p class="aide">Ouvre la chanson, menu <b>⋯</b> → <b>Partager un lien</b>. La chanson entière ' +
       'tient dans l’adresse : celui qui clique l’ajoute à son carnet d’un bouton, sans rien installer. ' +
-      'Pratique pour « tiens, écoute celle-là » — mais si tu corriges un accord après coup, ' +
-      'il garde l’ancienne version. Renvoie-lui un lien, ou passe par le répertoire.</p>';
+      'Pratique pour « tiens, écoute celle-là ».</p>' +
+      '<p class="aide">Si tu corriges un accord après coup, <b>renvoie-lui simplement le lien</b>. ' +
+      'Son app reconnaît la chanson au titre, voit que le texte a changé, et lui demande : ' +
+      '<b>mettre à jour</b> celle qu’il a, ou <b>garder les deux</b>. Mettre à jour ne casse rien — ' +
+      'ses prises, son projet de studio, son favori et sa transposition restent accrochés à la ' +
+      'chanson, et les champs que le lien laisse vides ne touchent pas à ce qu’il a rempli ' +
+      'lui-même. Un lien identique au texte qu’il a déjà ne fait rien du tout.</p>';
 
     h += '<h2 class="sect">Mettre une chanson dans le répertoire du groupe</h2>' +
       '<p class="aide">C’est le vrai répertoire commun : tout le monde l’a en ouvrant l’app, ' +

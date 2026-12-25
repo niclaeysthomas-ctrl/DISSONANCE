@@ -907,3 +907,12 @@ body.scene .ch { font-size: .76em; }
 }
 .studio .lec-reperes { margin-top: 10px; }
 .st-aide { font-size: 12.5px; color: var(--doux); margin-top: 12px; line-height: 1.5; }
+
+/* Import par lien : chaque chanson annonce ce qu'elle va devenir, et celle
+   qui existe déjà sous un autre texte demande une décision. */
+.liste.imp li { flex-direction: column; align-items: stretch; gap: 3px; padding: 13px 16px; }
+.liste.imp .etat { font-size: 13px; color: var(--doux); margin-top: 3px; }
+.liste.imp .etat.maj { color: var(--accent); }
+.liste.imp .choix { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 7px; font-size: 13.5px; }
+.liste.imp .choix label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.liste.imp .choix input { accent-color: var(--accent); margin: 0; }

@@ -570,6 +570,13 @@ c'est nécessaire un jour, ce sera un service extérieur, pas le carnet.
   déjà, et le retaper était le vrai frein à l'adoption.
 - ✅ **Taper le tempo** : quatre frappes en rythme remplissent le bpm.
 - ✅ **Deviner la tonalité** d'après les accords employés.
+- ✅ **Un lien de chanson sait mettre à jour.** Recevoir deux fois la même
+  chanson corrigée créait deux chansons du même nom. L'import reconnaît
+  maintenant le titre, voit que le texte diffère, et laisse choisir :
+  mettre à jour celle du carnet, ou garder les deux. La mise à jour garde
+  l'**id** — donc les prises, le projet de studio, le favori et la
+  transposition — et un champ vide dans le lien n'efface jamais celui
+  qu'on a rempli soi-même.
 - ✅ **Un refrain qui revient se pose deux fois.** Les paroles disent déjà
   combien de fois une partie se chante — « ## Refrain » y figure deux fois.
   Le studio n'en proposait qu'un seul exemplaire à poser sur la ligne de
