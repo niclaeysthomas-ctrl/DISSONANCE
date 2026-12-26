@@ -5,7 +5,7 @@ transposition en un clic, les setlists de répèt' et de concert. Ça marche sur
 téléphone, ça s'installe comme une app, et **ça fonctionne sans réseau** — parce
 que les caves de répétition n'ont jamais eu de 4G.
 
-👉 **[Ouvrir le carnet](https://niclaeysthomas-ctrl.github.io/carnet-accords/)**
+👉 **[Ouvrir le carnet](https://niclaeysthomas-ctrl.github.io/DISSONANCE/)**
 
 ## Pour les copains du groupe
 
