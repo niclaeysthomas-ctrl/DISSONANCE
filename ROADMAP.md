@@ -570,6 +570,14 @@ c'est nécessaire un jour, ce sera un service extérieur, pas le carnet.
   déjà, et le retaper était le vrai frein à l'adoption.
 - ✅ **Taper le tempo** : quatre frappes en rythme remplissent le bpm.
 - ✅ **Deviner la tonalité** d'après les accords employés.
+- ✅ **Le répertoire du groupe peut être chiffré.** Le dépôt qui sert l'app
+  est public : y déposer des paroles en clair, c'est les publier. Un mot de
+  passe vérifié en JavaScript n'y changerait rien — il suffit de demander le
+  fichier directement. L'app sait donc lire un `repertoire.json` **chiffré**
+  (AES-GCM, clé dérivée d'une phrase par PBKDF2, le tout en Web Crypto, sans
+  dépendance) et les réglages savent en fabriquer un. Ce qui protège est la
+  **phrase**, pas le code : qui télécharge le fichier peut essayer des mots de
+  passe hors ligne, sans limite.
 - ✅ **Un lien de chanson sait mettre à jour.** Recevoir deux fois la même
   chanson corrigée créait deux chansons du même nom. L'import reconnaît
   maintenant le titre, voit que le texte diffère, et laisse choisir :

@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.16.0';
+  var VERSION = '1.17.0';
   var KEY = 'carnet.v1';
   var C = window.Chords;
 
@@ -16,6 +16,12 @@
     });
   }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  // Un identifiant stable pour une chanson du répertoire : il survit aux
+  // rechiffrements, donc les favoris du groupe ne se perdent pas.
+  function slugTitre(t) {
+    return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sans-titre';
+  }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
   var toastTimer;
@@ -257,6 +263,107 @@
     return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
   }
 
+  /* --------------------------------------------- répertoire chiffré
+
+     Le dépôt qui sert l'app est public : tout ce qu'on y dépose est lisible
+     par qui passe. Un mot de passe vérifié en JavaScript n'y change rien —
+     il suffit de demander le fichier directement pour sauter la question.
+     La seule façon d'y mettre des paroles sans les publier, c'est de n'y
+     déposer que du chiffré.
+
+     AES-GCM pour le contenu, PBKDF2 pour transformer une phrase en clé :
+     les deux sont dans le navigateur (Web Crypto), donc rien à installer et
+     rien à casser côté hors-ligne.
+
+     Ce qui protège, c'est la PHRASE, pas le code. Qui télécharge le fichier
+     peut essayer des mots de passe chez lui, sans limite et pour toujours.
+     D'où une dérivation volontairement lente — l'OWASP recommande cet ordre
+     de grandeur pour PBKDF2-SHA256 — et d'où le besoin d'une vraie phrase,
+     plusieurs mots sans rapport, pas un mot suivi d'une année. */
+
+  var ITERATIONS = 600000;
+  var CLE_LOCALE = 'carnet.repertoire.cle';
+
+  function b64(u8) {
+    var s = '';
+    for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+    return btoa(s);
+  }
+  function deB64(t) {
+    var s = atob(t), u8 = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+    return u8;
+  }
+
+  function cleDepuis(phrase, sel, iterations) {
+    return crypto.subtle.importKey('raw', new TextEncoder().encode(phrase), 'PBKDF2', false, ['deriveKey'])
+      .then(function (base) {
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: sel, iterations: iterations, hash: 'SHA-256' },
+          base, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+      });
+  }
+
+  /** Un objet quelconque -> l'enveloppe qu'on pousse dans le dépôt. */
+  function chiffrer(objet, phrase) {
+    var sel = crypto.getRandomValues(new Uint8Array(16));
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return cleDepuis(phrase, sel, ITERATIONS).then(function (cle) {
+      return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, cle,
+        new TextEncoder().encode(JSON.stringify(objet)));
+    }).then(function (chiffre) {
+      return {
+        chiffre: 1, kdf: 'PBKDF2-SHA256', iterations: ITERATIONS,
+        sel: b64(sel), iv: b64(iv), donnees: b64(new Uint8Array(chiffre)),
+        _lisez_moi: 'Répertoire chiffré. Le contenu n\'est lisible que dans ' +
+          'l\'app, avec la phrase de passe du groupe.'
+      };
+    });
+  }
+
+  function dechiffrer(env, cle) {
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(env.iv) }, cle, deB64(env.donnees))
+      .then(function (clair) { return JSON.parse(new TextDecoder().decode(clair)); });
+  }
+
+  // La clé dérivée est gardée sur l'appareil, pas la phrase : on ne retient
+  // jamais ce que l'utilisateur a tapé, seulement de quoi relire ce fichier.
+  function cleGardee() {
+    var t = null;
+    try { t = localStorage.getItem(CLE_LOCALE); } catch (e) { return Promise.resolve(null); }
+    if (!t) return Promise.resolve(null);
+    return crypto.subtle.importKey('raw', deB64(t), { name: 'AES-GCM' }, true, ['encrypt', 'decrypt'])
+      .catch(function () { return null; });
+  }
+  function garderCle(cle) {
+    return crypto.subtle.exportKey('raw', cle).then(function (raw) {
+      try { localStorage.setItem(CLE_LOCALE, b64(new Uint8Array(raw))); } catch (e) {}
+    });
+  }
+  function oublierCle() { try { localStorage.removeItem(CLE_LOCALE); } catch (e) {} }
+
+  /** À l'ouverture : l'enveloppe s'ouvre-t-elle avec ce qu'on a déjà ? */
+  function ouvrirRepertoire(env) {
+    return cleGardee().then(function (cle) {
+      if (!cle) return null;
+      return dechiffrer(env, cle).catch(function () {
+        // La phrase a changé, ou le fichier a été rechiffré : la clé gardée
+        // ne vaut plus rien, on la jette plutôt que de la traîner.
+        oublierCle();
+        return null;
+      });
+    });
+  }
+
+  /** Sur saisie d'une phrase : on déchiffre et on retient la clé si ça marche. */
+  function deverrouillerRepertoire(env, phrase) {
+    return cleDepuis(phrase, deB64(env.sel), env.iterations || ITERATIONS).then(function (cle) {
+      return dechiffrer(env, cle).then(function (d) {
+        return garderCle(cle).then(function () { return d; });
+      });
+    });
+  }
+
   async function empaqueter(data) {
     var json = JSON.stringify(data);
     if (window.CompressionStream) {
@@ -339,8 +446,10 @@
     esc: esc, uid: uid, clamp: clamp, toast: toast, dateFr: dateFr, trouver: trouver, toutes: toutes,
     estGroupe: estGroupe, nouvelleChanson: nouvelleChanson, versTexte: versTexte, nettoyer: nettoyer,
     empaqueter: empaqueter, depaqueter: depaqueter, lienPartage: lienPartage, copier: copier,
+    chiffrer: chiffrer, ouvrirRepertoire: ouvrirRepertoire,
+    deverrouillerRepertoire: deverrouillerRepertoire, oublierCle: oublierCle,
     lireDuree: lireDuree, ecrireDuree: ecrireDuree, dureeLongue: dureeLongue,
-    partager: partager, telecharger: telecharger, VERSION: VERSION,
+    partager: partager, telecharger: telecharger, VERSION: VERSION, slugTitre: slugTitre,
     lienSur: lienSur, hoteCourt: hoteCourt,
     get groupe() { return groupe; },
     set groupe(v) { groupe = v; },

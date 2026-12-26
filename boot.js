@@ -25,22 +25,36 @@
   V.naviguer();
 
   // Répertoire partagé : versionné dans le dépôt, lecture seule dans l’app.
+  // Il peut arriver en clair ou chiffré — dans ce dernier cas il reste en
+  // attente d'une phrase, et l'app marche quand même avec tes chansons à toi.
+  K.poserRepertoire = function (d) {
+    if (!d || !Array.isArray(d.chansons)) return;
+    var fav = K.state.reglages.favGroupe || {};
+    K.groupe = d.chansons.map(function (c, i) {
+      var id = 'g:' + (c.id || slug(c.titre) || i);
+      return Object.assign(K.nouvelleChanson(), c, {
+        id: id, transpose: 0, favori: !!fav[id], tags: c.tags || [],
+        reference: c.reference || null
+      });
+    });
+    K.enveloppe = null;
+    // La vue a pu s'afficher avant l'arrivée du répertoire : on la refait,
+    // sauf si on est en train d'écrire (on ne jette pas le texte en cours).
+    if (V.route().nom !== 'editeur') V.naviguer();
+  };
+
   fetch('repertoire.json', { cache: 'no-cache' })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (d) {
-      if (!d || !Array.isArray(d.chansons)) return;
-      var fav = K.state.reglages.favGroupe || {};
-      K.groupe = d.chansons.map(function (c, i) {
-        var id = 'g:' + (c.id || slug(c.titre) || i);
-        return Object.assign(K.nouvelleChanson(), c, {
-          id: id, transpose: 0, favori: !!fav[id], tags: c.tags || [],
-          reference: c.reference || null
-        });
+      if (!d) return null;
+      if (!d.chiffre) return d;
+      K.enveloppe = d;                    // de quoi réessayer avec une phrase
+      return K.ouvrirRepertoire(d).then(function (ouvert) {
+        if (!ouvert && V.route().nom !== 'editeur') V.naviguer();   // afficher le cadenas
+        return ouvert;
       });
-      // La vue a pu s'afficher avant l'arrivée du répertoire : on la refait,
-      // sauf si on est en train d'écrire (on ne jette pas le texte en cours).
-      if (V.route().nom !== 'editeur') V.naviguer();
     })
+    .then(function (d) { if (d) K.poserRepertoire(d); })
     .catch(function () { /* hors-ligne au premier lancement : tant pis */ });
 
   function slug(t) {

@@ -507,6 +507,19 @@
       '<input type="file" id="fichier" accept=".json,application/json" hidden>' +
       '</div></div>';
 
+    h += '<div class="bloc-reglage"><h2>Répertoire du groupe</h2>' +
+      '<p class="aide">Le dépôt qui sert l’app est <b>public</b> : ce qu’on y dépose en clair ' +
+      'est lisible par n’importe qui. Ce bouton fabrique un <code>repertoire.json</code> ' +
+      '<b>chiffré</b> — à pousser dans le dépôt. Seul qui a la phrase le lit, dans l’app.</p>' +
+      '<div class="rangee">' +
+      '<button class="btn" id="chiffrer">Exporter le répertoire chiffré</button>' +
+      (localStorage.getItem('carnet.repertoire.cle')
+        ? '<button class="btn" id="oublier">Oublier la phrase sur cet appareil</button>' : '') +
+      '</div>' +
+      '<p class="aide"><b>Choisis une vraie phrase</b> : cinq ou six mots sans rapport entre eux. ' +
+      'Qui télécharge le fichier peut essayer des mots de passe chez lui, sans limite — ' +
+      'c’est la phrase qui tient, pas le code.</p></div>';
+
     h += '<div class="bloc-reglage" id="bloc-audio"><h2>Pistes audio</h2>' +
       '<p class="aide" id="poids-audio">Calcul de la place occupée…</p>' +
       '<p class="aide"><b>Les pistes ne sont pas dans l’export .json.</b> Ce sont des fichiers, ' +
@@ -575,6 +588,32 @@
       if (res === 'copie') toast('Lien copié.');
       if (res === 'echec') prompt('Copie ce lien :', url);
     };
+    var bchif = document.getElementById('chiffrer');
+    if (bchif) bchif.onclick = function () {
+      if (!state.chansons.length) { toast('Aucune chanson à mettre au répertoire.'); return; }
+      if (!window.crypto || !crypto.subtle) { toast('Ce navigateur ne sait pas chiffrer.'); return; }
+      var p1 = prompt('Phrase du groupe — cinq ou six mots sans rapport entre eux :', '');
+      if (!p1) return;
+      if (p1.trim().split(/\s+/).length < 4) {
+        if (!confirm('Cette phrase est courte, donc cassable hors ligne. Continuer quand même ?')) return;
+      }
+      if (prompt('Retape-la pour être sûr :', '') !== p1) { toast('Les deux phrases diffèrent.'); return; }
+      toast('Chiffrement…');
+      var d = { chansons: state.chansons.map(function (c) {
+        return Object.assign({ id: K.slugTitre(c.titre) }, K.nettoyer(c));
+      }) };
+      K.chiffrer(d, p1).then(function (env) {
+        K.telecharger('repertoire.json', JSON.stringify(env, null, 2));
+        toast(d.chansons.length + ' chanson(s) chiffrées. Pousse ce fichier dans le dépôt.');
+      }).catch(function () { toast('Chiffrement impossible.'); });
+    };
+    var boub = document.getElementById('oublier');
+    if (boub) boub.onclick = function () {
+      K.oublierCle();
+      toast('Phrase oubliée. Le répertoire se reverrouille à la prochaine ouverture.');
+      Vues.reglages();
+    };
+
     document.getElementById('vider').onclick = function () {
       if (!confirm('Effacer toutes tes chansons et setlists de cet appareil ? Irréversible.')) return;
       if (!confirm('Vraiment ? Pense à exporter avant.')) return;

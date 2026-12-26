@@ -916,3 +916,18 @@ body.scene .ch { font-size: .76em; }
 .liste.imp .choix { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 7px; font-size: 13.5px; }
 .liste.imp .choix label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .liste.imp .choix input { accent-color: var(--accent); margin: 0; }
+
+/* Répertoire chiffré : le cadenas dans la bibliothèque, et la saisie de phrase. */
+.verrou {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex-wrap: wrap; margin: 0 0 12px; padding: 11px 14px;
+  background: var(--fond-2); border: 1px solid var(--trait);
+  border-left: 3px solid var(--accent); border-radius: var(--rayon); font-size: 14px;
+}
+.feuille .menu input[type="password"] {
+  width: 100%; box-sizing: border-box; margin: 4px 0 2px; padding: 11px 13px;
+  font: inherit; font-size: 16px;            /* 16px : iOS ne zoome pas dessus */
+  color: var(--texte); background: var(--fond); border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+}
+.feuille .menu input[type="password"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -109,6 +109,14 @@
         esc(o[1]) + ' <span class="pastille">' + o[2] + '</span></button>';
     }).join('') + '</div>';
 
+    // Le répertoire du groupe est chiffré et on n'a pas encore la phrase :
+    // on le dit ici plutôt que de laisser un onglet vide sans explication.
+    if (K.enveloppe) {
+      h += '<div class="verrou"><span>🔒 <b>Répertoire du groupe verrouillé.</b> ' +
+        'Il est chiffré ; il faut la phrase du groupe pour le lire.</span>' +
+        '<button class="btn" id="deverr">Entrer la phrase</button></div>';
+    }
+
     var tagList = Object.keys(tags).sort(function (a, b) { return a.localeCompare(b, 'fr'); });
     if (tagList.length) {
       h += '<div class="tags-filtre">' + tagList.map(function (t) {
@@ -160,6 +168,51 @@
         K.save(); vueBib();
       };
     });
+    var dv = document.getElementById('deverr');
+    if (dv) dv.onclick = feuillePhrase;
+  }
+
+  /** Demander la phrase du groupe, et ouvrir le répertoire si elle est bonne. */
+  function feuillePhrase() {
+    var env = K.enveloppe;
+    if (!env) return;
+    var f = document.createElement('div');
+    f.className = 'feuille';
+    f.innerHTML = '<div class="voile"></div><div class="menu">' +
+      '<p class="mt">Répertoire du groupe</p>' +
+      '<p class="enr-txt">Tape la phrase du groupe. Elle reste sur cet appareil : ' +
+      'tu ne la retaperas pas.</p>' +
+      '<input type="password" id="phr" autocomplete="off" autocapitalize="off" ' +
+      'spellcheck="false" placeholder="la phrase du groupe">' +
+      '<p class="enr-txt" id="phr-etat"></p>' +
+      '<button class="primaire" id="phr-ok">Ouvrir</button>' +
+      '<button class="annuler" id="phr-non">Annuler</button></div>';
+    document.body.appendChild(f);
+    var champ = document.getElementById('phr');
+    var etat = document.getElementById('phr-etat');
+    var ok = document.getElementById('phr-ok');
+    champ.focus();
+
+    var essayer = function () {
+      var phrase = champ.value;
+      if (!phrase) return;
+      ok.disabled = true;
+      // La dérivation est lente exprès : il faut le dire, sinon on croit que ça a planté.
+      etat.textContent = 'Déchiffrement… (quelques secondes, c’est voulu)';
+      K.deverrouillerRepertoire(env, phrase).then(function (d) {
+        f.remove();
+        K.poserRepertoire(d);
+        toast('Répertoire du groupe ouvert.');
+      }).catch(function () {
+        ok.disabled = false;
+        etat.textContent = 'Phrase incorrecte.';
+        champ.select();
+      });
+    };
+    ok.onclick = essayer;
+    champ.onkeydown = function (e) { if (e.key === 'Enter') essayer(); };
+    f.querySelector('.voile').onclick = function () { f.remove(); };
+    document.getElementById('phr-non').onclick = function () { f.remove(); };
   }
 
   function carte(s) {
